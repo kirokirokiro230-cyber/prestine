@@ -151,8 +151,20 @@ export async function reconcilePayment(ref: OrderRef): Promise<Order | null> {
      * shown "payment failed" forever. The shared settle logic is the same one the
      * webhook runs, so the two paths cannot disagree about what counts as paid.
      */
-    await settleCashfreePayment(config, order, order.cashfreeOrderId);
-    return (await lookupOrder(ref)) ?? order;
+    const outcome = await settleCashfreePayment(config, order, order.cashfreeOrderId);
+
+    // Nothing changed, so the order already in hand is current. Skips re-running the
+    // rate-limit check, the order read and the returns read that a second lookup costs.
+    if (outcome.kind === "pending" || outcome.kind === "held") return order;
+
+    // Something changed (paid or failed). Re-read just the order. The ownership check
+    // was already passed above, and a payment status change does not touch the return.
+    const refreshed = await getOrder(order.id);
+    if (!refreshed) return order;
+
+    const next = forCustomer(refreshed);
+    if (order.returnRequest) next.returnRequest = order.returnRequest;
+    return next;
   } catch (error) {
     console.error(`[checkout] reconciliation fetch failed for ${order.id}:`, error);
     return order;

@@ -2,6 +2,8 @@ import type { Order } from "@/lib/types";
 import {
   cashfreeAmountMatches,
   fetchCashfreeOrder,
+  fetchCashfreePayments,
+  isDeadAttempt,
   terminateCashfreeOrder,
   type CashfreeConfig,
 } from "./cashfree";
@@ -151,8 +153,37 @@ export async function settleCashfreePayment(
     return { kind: "pending" };
   }
 
-  // ACTIVE: no transaction has settled yet.
-  return { kind: "pending" };
+  /*
+   * ACTIVE (or still terminating): no transaction has settled, but that does not mean one
+   * is coming. Cashfree leaves an order ACTIVE after a failed or abandoned attempt so the
+   * shopper can try again, which made "gave up" look identical to "still paying" and kept
+   * the confirmation page spinning for a minute. The attempt list tells them apart.
+   */
+  if (remote.orderStatus !== "ACTIVE") return { kind: "pending" };
+
+  // Rule 3 again: another attempt's silence says nothing about the current one.
+  if (cashfreeOrderId !== order.cashfreeOrderId) return { kind: "pending" };
+
+  let attempts: Awaited<ReturnType<typeof fetchCashfreePayments>>;
+  try {
+    attempts = await fetchCashfreePayments(config, cashfreeOrderId);
+  } catch (error) {
+    // Cannot tell, so say nothing is decided. The caller polls again.
+    console.error(`[payment] could not list attempts for ${cashfreeOrderId}:`, error);
+    return { kind: "pending" };
+  }
+
+  // A success whose order status has not caught up yet, or an attempt still being
+  // processed by the bank. Either may yet become a payment.
+  if (attempts.some((attempt) => !isDeadAttempt(attempt))) {
+    return { kind: "pending" };
+  }
+
+  // No attempt at all (the shopper backed out before choosing a method) or every attempt
+  // ended without taking money. Nothing in flight can pay this order. A later payment
+  // from a reopened page still lands: `markOrderPaid` accepts `failed` orders.
+  await markOrderPaymentFailed(order.id);
+  return { kind: "failed" };
 }
 
 /**

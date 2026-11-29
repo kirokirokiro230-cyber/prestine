@@ -13,6 +13,7 @@ import { auditFor } from "@/server/audit";
 import { listLooks } from "@/server/repositories/looks";
 import { getProduct, listProducts } from "@/server/repositories/products";
 import { getSettings } from "@/server/repositories/settings";
+import { listSizeGuidesForForm } from "@/server/repositories/size-guides";
 import { listCategories, listCollections } from "@/server/repositories/taxonomy";
 import { requirePermission } from "@/server/session";
 
@@ -40,12 +41,13 @@ export default async function EditProductPage({
   const product = await getProduct(id);
   if (!product) notFound();
 
-  const [categories, collections, products, settings, history] = await Promise.all([
+  const [categories, collections, products, settings, history, sizeGuides] = await Promise.all([
     listCategories(),
     listCollections(),
     listProducts(),
     getSettings(),
     auditFor("product", id),
+    listSizeGuidesForForm(),
   ]);
 
   /*
@@ -110,6 +112,7 @@ export default async function EditProductPage({
         otherProducts={products
           .filter((candidate) => candidate.id !== product.id)
           .map((candidate) => ({ slug: candidate.slug, name: candidate.name }))}
+        sizeGuides={sizeGuides}
         currency={settings.currency}
       />
 

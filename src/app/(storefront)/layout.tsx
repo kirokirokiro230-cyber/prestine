@@ -8,9 +8,14 @@ import { ReviewPrompt } from "@/components/product/review-prompt";
 import { StorefrontProviders } from "@/components/providers";
 import { WishlistDrawer } from "@/components/wishlist/wishlist-drawer";
 import type { PricingRules } from "@/lib/cart-math";
-import { allCategories, navCollections, newArrivals, storeSettings } from "@/lib/catalog";
+import {
+  allCategories,
+  navCollections,
+  newArrivals,
+  storeSettings,
+  storefrontPromoCodes,
+} from "@/lib/catalog";
 import { buildFooterNav, buildPrimaryNav } from "@/lib/navigation";
-import { listPromoCodes } from "@/server/repositories/settings";
 
 /**
  * Storefront chrome.
@@ -33,7 +38,7 @@ export default async function StorefrontLayout({
       allCategories(),
       navCollections(),
       newArrivals(1),
-      listPromoCodes(),
+      storefrontPromoCodes(),
     ]);
 
   /**

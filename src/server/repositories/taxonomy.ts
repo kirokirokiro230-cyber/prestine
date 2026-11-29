@@ -1,5 +1,6 @@
 import type { Category, Collection, SilhouetteKey } from "@/lib/types";
 import { slugify } from "@/lib/utils";
+import { bustStorefrontCache } from "../read-cache";
 import { callRpc, db, insertInto, unwrap, updateTable } from "../supabase";
 import type { CategoryRow, CollectionRow, ProductRow } from "../database.types";
 
@@ -224,6 +225,7 @@ export async function createCategory(input: CategoryInput): Promise<Category> {
       .overrideTypes<unknown, { merge: false }>(),
   ) as CategoryRow;
 
+  bustStorefrontCache();
   return categoryFromRow(row);
 }
 
@@ -264,6 +266,8 @@ export async function updateCategory(
     ) as Pick<CategoryRow, "slug">;
   }
 
+  bustStorefrontCache();
+
   const category = await getCategory(currentSlug);
   if (!category) throw new Error(`Category ${currentSlug} not found`);
   return category;
@@ -272,6 +276,7 @@ export async function updateCategory(
 export async function deleteCategory(slug: string): Promise<void> {
   const { error } = await callRpc(db(), "delete_category_if_unused", { p_slug: slug });
   if (error) throw new Error(error.message);
+  bustStorefrontCache();
 }
 
 /* ------------------------------------------------------------------ */
@@ -310,6 +315,7 @@ export async function createCollection(input: CollectionInput): Promise<Collecti
       .overrideTypes<unknown, { merge: false }>(),
   ) as CollectionRow;
 
+  bustStorefrontCache();
   return collectionFromRow(row);
 }
 
@@ -344,6 +350,8 @@ export async function updateCollection(
     ) as Pick<CollectionRow, "slug">;
   }
 
+  bustStorefrontCache();
+
   const collection = await getCollection(currentSlug);
   if (!collection) throw new Error(`Collection ${currentSlug} not found`);
   return collection;
@@ -356,6 +364,7 @@ export async function deleteCollection(slug: string): Promise<void> {
   // referencing this collection as part of the same delete.
   const { error } = await db().from("collections").delete().eq("slug", slug);
   if (error) throw new Error(error.message);
+  bustStorefrontCache();
 }
 
 /** Persist a new display order from the drag-free position inputs. */
@@ -365,6 +374,7 @@ export async function reorderCollections(slugsInOrder: string[]): Promise<void> 
       updateTable(db(), "collections", { position: index }).eq("slug", slug),
     ),
   );
+  bustStorefrontCache();
 }
 
 export async function reorderCategories(slugsInOrder: string[]): Promise<void> {
@@ -373,4 +383,5 @@ export async function reorderCategories(slugsInOrder: string[]): Promise<void> {
       updateTable(db(), "categories", { position: index }).eq("slug", slug),
     ),
   );
+  bustStorefrontCache();
 }

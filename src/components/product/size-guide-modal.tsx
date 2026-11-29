@@ -4,8 +4,13 @@ import { useState } from "react";
 import { Ruler } from "@phosphor-icons/react";
 import { Drawer } from "@/components/ui/drawer";
 import { guideForSystem } from "@/lib/size-guide";
+import type { SizeChart } from "@/lib/size-chart";
+import type { SizeGuidePicture } from "@/lib/size-guide-images";
 import type { SizeSystem } from "@/lib/types";
 import { SizeGuideContent } from "./size-guide-content";
+
+/** The merchant's own picture for a product, from Admin → Size guides. */
+export type CustomSizeGuide = SizeGuidePicture;
 
 /**
  * Size guide trigger and the drawer it opens.
@@ -14,20 +19,30 @@ import { SizeGuideContent } from "./size-guide-content";
  * the question that stops a purchase. A side drawer rather than a centred dialog so the
  * product, and the size buttons it is about, stay in view beside the chart on a wide screen.
  *
- * Shows nothing for a product that has no chart (one size, shoes) instead of a chart for
- * something else.
+ * ## What it shows
+ *
+ * The merchant can give a product a table of its own (`chart`), a picture (`customGuide`),
+ * both or neither. See `SizeGuideContent` for how they combine. With neither, the built-in
+ * chart for the size system is shown, and nothing at all when there is none (one size,
+ * shoes) instead of a chart for something else.
  */
 export function SizeGuideModal({
   system,
   selectedSize,
+  chart = null,
+  customGuide = null,
 }: {
   system: SizeSystem;
   /** The size chosen on the product so far; its row is marked in the chart. */
   selectedSize?: string | null;
+  /** The product's own size chart. */
+  chart?: SizeChart | null;
+  /** The product's own size-guide picture. */
+  customGuide?: CustomSizeGuide | null;
 }) {
   const [open, setOpen] = useState(false);
 
-  if (!guideForSystem(system)) return null;
+  if (!customGuide && !chart && !guideForSystem(system)) return null;
 
   return (
     <>
@@ -44,12 +59,14 @@ export function SizeGuideModal({
         open={open}
         onClose={() => setOpen(false)}
         title="Size guide"
-        widthClass="w-full sm:max-w-[44rem]"
+        widthClass="w-full sm:max-w-[26rem]"
       >
         <SizeGuideContent
           system={system}
           selectedSize={selectedSize}
-          className="px-5 pb-10 pt-4 sm:px-8"
+          chart={chart}
+          picture={customGuide}
+          className="px-5 pb-6 pt-1"
         />
       </Drawer>
     </>

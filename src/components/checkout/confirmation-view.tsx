@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   CircleNotch,
@@ -12,19 +12,17 @@ import {
 } from "@phosphor-icons/react";
 import { load as loadCashfree } from "@cashfreepayments/cashfree-js";
 import { resumePayment } from "@/app/actions/checkout";
-import { lookupOrder, reconcilePayment } from "@/app/actions/orders";
+import { reconcilePayment } from "@/app/actions/orders";
 import { OrderConfirmedBadge } from "@/components/checkout/order-confirmed-badge";
 import { OrderLines } from "@/components/account/order-lines";
 import { useCart } from "@/components/providers/cart-provider";
-import { ProductGrid } from "@/components/product/product-grid";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionHeading } from "@/components/ui/section-heading";
 import { ConfirmationSkeleton } from "@/components/ui/skeleton";
 import { useIsHydrated } from "@/hooks/use-store";
 import { addressName, createMoneyFormatter, deliveryWindow } from "@/lib/format";
 import { listOrderRefs } from "@/lib/orders";
-import type { Order, Product } from "@/lib/types";
+import type { Order } from "@/lib/types";
 
 /**
  * How long to keep asking Cashfree about a pending order before giving up.
@@ -61,7 +59,11 @@ export function ConfirmationView({
   recommendations,
   settings,
 }: {
-  recommendations: Product[];
+  /**
+   * Rendered on the server and streamed in on its own, so the order itself never waits
+   * on the product query behind it.
+   */
+  recommendations?: ReactNode;
   settings: ConfirmationSettings;
 }) {
   const searchParams = useSearchParams();
@@ -144,10 +146,18 @@ export function ConfirmationView({
       ? listOrderRefs().find((entry) => entry.id === orderId)
       : undefined;
 
-    // Resolve through a promise even when there is no claim ticket to redeem, so
-    // state never changes synchronously inside the effect body and trigger a
-    // cascading render.
-    const load = ref ? lookupOrder(ref) : Promise.resolve(null);
+    /*
+     * One server call that both finds the order and, if it is an unsettled prepaid one,
+     * asks Cashfree about it. This used to be `lookupOrder` followed by a separate
+     * `reconcilePayment` once the first came back, so a shopper paid for two sequential
+     * round trips (each re-reading the order) before seeing anything final.
+     * `reconcilePayment` returns a paid or cash-on-delivery order straight away, so the
+     * common case costs no more than the plain lookup did.
+     *
+     * Resolved through a promise even when there is no claim ticket to redeem, so state
+     * never changes synchronously inside the effect body and trigger a cascading render.
+     */
+    const load = ref ? reconcilePayment(ref) : Promise.resolve(null);
 
     load
       .then((found) => {
@@ -205,7 +215,9 @@ export function ConfirmationView({
     if (order.paymentMethod === "cod") return;
 
     let active = true;
-    let attempts = 0;
+    // The initial load has already asked Cashfree once, so a first-time run starts at the
+    // first real delay. A manual "Check again" (generation > 0) asks straight away.
+    let attempts = pollGeneration === 0 ? 1 : 0;
 
     const ref = { id: order.id, email: order.email ?? "", placedAt: order.placedAt };
 
@@ -538,17 +550,7 @@ export function ConfirmationView({
         </div>
       </div>
 
-      {recommendations.length > 0 ? (
-        <section className="mt-20">
-          <SectionHeading
-            eyebrow="Goes with what you bought"
-            title="You may also like"
-            align="center"
-            className="mb-10"
-          />
-          <ProductGrid products={recommendations} columns={4} />
-        </section>
-      ) : null}
+      {recommendations}
     </div>
   );
 }

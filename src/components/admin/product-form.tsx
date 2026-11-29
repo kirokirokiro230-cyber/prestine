@@ -9,6 +9,7 @@ import {
   type ProductFormState,
 } from "@/app/admin/actions/products";
 import { ImageUploadList } from "@/components/admin/image-upload";
+import { SizeChartEditor } from "@/components/admin/size-chart-editor";
 import { Button } from "@/components/ui/button";
 import { Checkbox, SelectField, TextArea, TextField } from "@/components/ui/field";
 import type {
@@ -18,6 +19,7 @@ import type {
   ProductColor,
   ProductSize,
 } from "@/lib/types";
+import type { SizeGuideImage } from "@/lib/size-guide-images";
 import { slugify } from "@/lib/utils";
 import { FormFeedback, Panel, SubmitButton } from "./primitives";
 
@@ -50,6 +52,7 @@ export function ProductForm({
   categories,
   collections,
   otherProducts,
+  sizeGuides = [],
   currency,
 }: {
   /** Absent when creating. */
@@ -57,6 +60,8 @@ export function ProductForm({
   categories: Category[];
   collections: Collection[];
   otherProducts: Array<{ slug: string; name: string }>;
+  /** The merchant's size guides to choose from. Empty hides the field. */
+  sizeGuides?: SizeGuideImage[];
   currency: string;
 }) {
   const isEdit = Boolean(product);
@@ -342,9 +347,36 @@ export function ProductForm({
                 { value: "one-size", label: "One size" },
                 { value: "shoe", label: "Shoe (39â€“45)" },
               ]}
-              hint="Changing this replaces the size run below and picks the matching guide on the storefront."
+              hint="Changing this replaces the size run below."
               className="max-w-xs"
             />
+
+            {/*
+              Left out entirely when there are no guides (or the table does not exist yet),
+              so the field is absent from the submission and the server leaves the product's
+              guide alone rather than clearing it.
+            */}
+            {sizeGuides.length > 0 ? (
+              <SelectField
+                label="Size guide"
+                name="sizeGuideId"
+                defaultValue={product?.sizeGuideId ?? ""}
+                options={[
+                  { value: "", label: "Built-in chart (default)" },
+                  ...sizeGuides.map((guide) => ({ value: guide.id, label: guide.name })),
+                ]}
+                hint="The picture shoppers see from the Size guide link on this product."
+                className="mt-5 max-w-xs"
+              />
+            ) : (
+              <p className="mt-5 text-xs text-content-muted">
+                Want a picture of your own on this product?{" "}
+                <Link href="/admin/size-guides" className="link-underline">
+                  Add a size guide
+                </Link>
+                .
+              </p>
+            )}
 
             {state.fieldErrors?.sizes ? (
               <p role="alert" className="mt-4 text-xs text-danger-500 dark:text-danger-100">
@@ -383,6 +415,18 @@ export function ProductForm({
                 </li>
               ))}
             </ul>
+          </Panel>
+
+          {/* ---------------- Size chart ---------------- */}
+          <Panel
+            title="Size chart"
+            description="The table of measurements shoppers see in the size guide. Edit it for this product, or leave it on the built-in chart."
+          >
+            <SizeChartEditor
+              defaultChart={product?.sizeChart}
+              sizeSystem={sizeSystem}
+              error={state.fieldErrors?.sizeChart}
+            />
           </Panel>
 
           <Panel title="Specification">

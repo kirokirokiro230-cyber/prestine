@@ -4,6 +4,7 @@ import { CaretLeft } from "@phosphor-icons/react/dist/ssr";
 import { ProductForm } from "@/components/admin/product-form";
 import { listProducts } from "@/server/repositories/products";
 import { getSettings } from "@/server/repositories/settings";
+import { listSizeGuidesForForm } from "@/server/repositories/size-guides";
 import { listCategories, listCollections } from "@/server/repositories/taxonomy";
 import { requirePermission } from "@/server/session";
 
@@ -14,11 +15,12 @@ export default async function NewProductPage() {
   // even see the form.
   await requirePermission("products:write");
 
-  const [categories, collections, products, settings] = await Promise.all([
+  const [categories, collections, products, settings, sizeGuides] = await Promise.all([
     listCategories(),
     listCollections(),
     listProducts(),
     getSettings(),
+    listSizeGuidesForForm(),
   ]);
 
   return (
@@ -45,6 +47,7 @@ export default async function NewProductPage() {
           slug: product.slug,
           name: product.name,
         }))}
+        sizeGuides={sizeGuides}
         currency={settings.currency}
       />
     </div>

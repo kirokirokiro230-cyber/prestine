@@ -288,6 +288,83 @@ export async function fetchCashfreeOrder(
 }
 
 /**
+ * One payment attempt against a Cashfree order, in the terms this app needs.
+ *
+ * `SUCCESS` is money taken. `FAILED`, `USER_DROPPED`, `CANCELLED` and `VOID` are
+ * attempts that ended without taking any. `NOT_ATTEMPTED`, `PENDING` and `FLAGGED`
+ * have not ended yet, so they say nothing about the outcome.
+ */
+export interface CashfreePaymentAttempt {
+  paymentId: string;
+  status: string;
+}
+
+/** Attempt states that ended without taking money. */
+const DEAD_ATTEMPT_STATUSES = new Set(["FAILED", "USER_DROPPED", "CANCELLED", "VOID"]);
+
+export function isDeadAttempt(attempt: CashfreePaymentAttempt): boolean {
+  return DEAD_ATTEMPT_STATUSES.has(attempt.status.toUpperCase());
+}
+
+/**
+ * Every payment attempt on a Cashfree order.
+ *
+ * ## Why this exists
+ *
+ * A Cashfree order stays `ACTIVE` after a payment attempt fails or the shopper backs out
+ * of the hosted page, because they are allowed to try again until the order expires.
+ * `fetchCashfreeOrder` therefore cannot tell "still paying" from "gave up", and the
+ * confirmation page had to poll for about a minute before it would admit nothing was
+ * coming. The attempt list can: an order whose attempts have all ended badly, or that
+ * has none, is not going to be paid by anything already in flight.
+ *
+ * Throws `CashfreeApiError` like `fetchCashfreeOrder`. Callers that can proceed without
+ * the answer should catch it and treat the order as still pending.
+ */
+export async function fetchCashfreePayments(
+  config: CashfreeConfig,
+  orderId: string,
+): Promise<CashfreePaymentAttempt[]> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${config.apiBase}/pg/orders/${encodeURIComponent(orderId)}/payments`,
+      {
+        method: "GET",
+        headers: headers(config),
+        signal: AbortSignal.timeout(10_000),
+        cache: "no-store",
+      },
+    );
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Network error";
+    throw new CashfreeApiError(`Could not reach Cashfree: ${detail}`, 0, null);
+  }
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const message =
+      (payload && typeof payload === "object" && "message" in payload
+        ? String((payload as { message?: unknown }).message)
+        : null) ?? `Cashfree returned ${response.status}`;
+    throw new CashfreeApiError(message, response.status, payload);
+  }
+
+  if (!Array.isArray(payload)) return [];
+
+  return payload
+    .filter(
+      (entry): entry is { cf_payment_id?: unknown; payment_status: string } =>
+        Boolean(entry) && typeof entry.payment_status === "string",
+    )
+    .map((entry) => ({
+      paymentId: String(entry.cf_payment_id ?? ""),
+      status: entry.payment_status,
+    }));
+}
+
+/**
  * Close a Cashfree order so it can no longer take a payment.
  *
  * Used whenever this app stops wanting an order to be payable: the customer cancels

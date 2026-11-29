@@ -22,8 +22,9 @@ import { MAX_LINE_QUANTITY } from "@/lib/cart-math";
 import { createMoneyFormatter } from "@/lib/format";
 import type { ProductSummary, ServicePromise } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import type { SizeChart } from "@/lib/size-chart";
 import { DeliveryCheck } from "./delivery-check";
-import { SizeGuideModal } from "./size-guide-modal";
+import { SizeGuideModal, type CustomSizeGuide } from "./size-guide-modal";
 
 /**
  * Icons for the service rows, matched to promises by position.
@@ -72,6 +73,8 @@ export interface PurchaseSettings {
 export function PurchasePanel({
   product,
   fitNote,
+  sizeGuide = null,
+  sizeChart = null,
   initialColorId,
   deliveryDays,
   settings,
@@ -79,6 +82,10 @@ export function PurchasePanel({
   product: ProductSummary;
   /** Passed separately: it is the one long-form field this panel needs. */
   fitNote: string;
+  /** The merchant's own size-guide picture, if one was chosen for this product. */
+  sizeGuide?: CustomSizeGuide | null;
+  /** The merchant's own size chart for this product, if they edited one. */
+  sizeChart?: SizeChart | null;
   initialColorId?: string;
   /** The standing delivery promise, for the PIN code check below the buttons. */
   deliveryDays: { min: number; max: number };
@@ -252,7 +259,12 @@ export function PurchasePanel({
             <p className="eyebrow">
               Size {size ? <span className="text-content">— {size}</span> : null}
             </p>
-            <SizeGuideModal system={product.sizeSystem} selectedSize={size} />
+            <SizeGuideModal
+              system={product.sizeSystem}
+              selectedSize={size}
+              chart={sizeChart}
+              customGuide={sizeGuide}
+            />
           </div>
 
           <div

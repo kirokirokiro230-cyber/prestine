@@ -1,5 +1,7 @@
+import { readSizeChart, type SizeChart } from "@/lib/size-chart";
 import type { Product, ProductStatus } from "@/lib/types";
 import { slugify } from "@/lib/utils";
+import { bustStorefrontCache } from "../read-cache";
 import { db, insertInto, unwrap, updateTable, type AnyFilterBuilder } from "../supabase";
 import type {
   ProductColorRow,
@@ -69,6 +71,8 @@ function fromRow(row: ProductRow): Omit<Product, "colors" | "sizes" | "collectio
     price: row.price,
     compareAtPrice: row.compare_at_price ?? undefined,
     sizeSystem: row.size_system,
+    sizeGuideId: row.size_guide_id ?? undefined,
+    sizeChart: readSizeChart(row.size_chart),
     description: row.description,
     details: row.details,
     composition: row.composition,
@@ -394,10 +398,21 @@ export async function queryProducts(
 /** Everything a caller may set. Ids and timestamps are managed here. */
 export type ProductInput = Omit<
   Product,
-  "id" | "rating" | "reviewCount" | "createdAt" | "updatedAt"
+  "id" | "rating" | "reviewCount" | "createdAt" | "updatedAt" | "sizeGuideId" | "sizeChart"
 > & {
   rating?: number;
   reviewCount?: number;
+  /**
+   * `string` picks a guide, `null` clears it, and `undefined` leaves it alone. The
+   * distinction matters before migration 22 has run: the column does not exist yet, so
+   * nothing may write it unless the merchant actually chose something.
+   */
+  sizeGuideId?: string | null;
+  /**
+   * The product's own size chart. `null` clears it (back to the built-in chart) and
+   * `undefined` leaves it alone.
+   */
+  sizeChart?: SizeChart | null;
 };
 
 /**
@@ -533,6 +548,8 @@ function toRowPatch(input: Partial<ProductInput>): Partial<ProductRow> {
   if (input.price !== undefined) patch.price = input.price;
   if (input.compareAtPrice !== undefined) patch.compare_at_price = input.compareAtPrice ?? null;
   if (input.sizeSystem !== undefined) patch.size_system = input.sizeSystem;
+  if (input.sizeGuideId !== undefined) patch.size_guide_id = input.sizeGuideId;
+  if (input.sizeChart !== undefined) patch.size_chart = input.sizeChart;
   if (input.description !== undefined) patch.description = input.description;
   if (input.details !== undefined) patch.details = input.details;
   if (input.composition !== undefined) patch.composition = input.composition;
@@ -571,6 +588,9 @@ export async function createProduct(input: ProductInput): Promise<Product> {
       price: input.price,
       compare_at_price: input.compareAtPrice ?? null,
       size_system: input.sizeSystem,
+      // Only sent when set, so creating a product still works before migration 22.
+      ...(input.sizeGuideId ? { size_guide_id: input.sizeGuideId } : {}),
+      ...(input.sizeChart ? { size_chart: input.sizeChart } : {}),
       description: input.description,
       details: input.details,
       composition: input.composition,
@@ -599,6 +619,7 @@ export async function createProduct(input: ProductInput): Promise<Product> {
   );
 
   await writeVariants(id, input);
+  bustStorefrontCache();
 
   const product = await getProduct(id);
   if (!product) throw new Error("Product was created but could not be re-read.");
@@ -622,6 +643,11 @@ export async function updateProduct(
   const rowPatch = toRowPatch(patch);
   if (patch.slug) rowPatch.slug = await uniqueSlug(patch.slug, id);
   rowPatch.updated_at = new Date().toISOString();
+
+  // Clearing a chart that was never stored must not fail a save just because migration 23
+  // has not been run: the column is absent from the row then. Setting one still reaches
+  // the database, and fails there with a message that names the column.
+  if (rowPatch.size_chart === null && !("size_chart" in existing)) delete rowPatch.size_chart;
 
   unwrap(
     await updateTable(db(), "products", rowPatch)
@@ -672,6 +698,8 @@ export async function updateProduct(
     });
   }
 
+  bustStorefrontCache();
+
   const product = await getProduct(id);
   if (!product) throw new Error(`Product ${id} not found after update`);
   return product;
@@ -693,6 +721,7 @@ export async function setProductStatus(
     .overrideTypes<Array<Pick<ProductRow, "id">>, { merge: false }>();
 
   if (error) throw new Error(error.message);
+  bustStorefrontCache();
   return data?.length ?? 0;
 }
 
@@ -713,6 +742,7 @@ export async function deleteProducts(ids: string[]): Promise<number> {
     .overrideTypes<Array<Pick<ProductRow, "id">>, { merge: false }>();
 
   if (error) throw new Error(error.message);
+  bustStorefrontCache();
   return data?.length ?? 0;
 }
 

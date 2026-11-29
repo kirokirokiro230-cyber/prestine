@@ -1,5 +1,6 @@
 import { createTtlCache } from "@/lib/ttl-cache";
 import type { PromoCode, StoreSettings } from "@/lib/types";
+import { bustStorefrontCache } from "../read-cache";
 import { db, insertInto, unwrap, updateTable, upsertInto } from "../supabase";
 import type { PromoCodeRow, SettingsRow } from "../database.types";
 
@@ -154,6 +155,7 @@ export async function updateSettings(
   }
 
   const row = unwrap(result) as SettingsRow;
+  bustStorefrontCache();
 
   /*
    * The proxy reads `maintenanceMode` through a short-lived cache. Dropping it here
@@ -286,6 +288,7 @@ export async function createPromoCode(input: PromoInput): Promise<PromoCode> {
       .overrideTypes<unknown, { merge: false }>(),
   ) as PromoCodeRow;
 
+  bustStorefrontCache();
   return promoFromRow(row);
 }
 
@@ -328,6 +331,7 @@ export async function updatePromoCode(
         .overrideTypes<unknown, { merge: false }>(),
     ) as PromoCodeRow;
 
+    bustStorefrontCache();
     return promoFromRow(row);
   }
 
@@ -344,12 +348,14 @@ export async function updatePromoCode(
       .overrideTypes<unknown, { merge: false }>(),
   ) as PromoCodeRow;
 
+  bustStorefrontCache();
   return promoFromRow(row);
 }
 
 export async function deletePromoCode(code: string): Promise<void> {
   const { error } = await db().from("promo_codes").delete().eq("code", code);
   if (error) throw new Error(error.message);
+  bustStorefrontCache();
 }
 
 /** How many placed orders used each code, so a merchant can judge performance. */

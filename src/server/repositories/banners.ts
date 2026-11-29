@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { bannerState, type BannerState } from "@/lib/banners";
 import type { Banner } from "@/lib/types";
 import { isUploadedImage } from "@/lib/uploads";
+import { bustStorefrontCache } from "../read-cache";
 import { callRpc, db, insertInto, unwrap, updateTable } from "../supabase";
 import type { BannerRow } from "../database.types";
 
@@ -208,6 +209,7 @@ export async function createBanner(input: BannerInput): Promise<Banner> {
       .overrideTypes<unknown, { merge: false }>(),
   ) as BannerRow;
 
+  bustStorefrontCache();
   return fromRow(row);
 }
 
@@ -223,6 +225,7 @@ export async function updateBanner(id: string, input: BannerInput): Promise<Bann
   ) as BannerRow | null;
 
   if (!row) throw new Error(`Banner ${id} not found`);
+  bustStorefrontCache();
   return fromRow(row);
 }
 
@@ -232,6 +235,7 @@ export async function deleteBanner(id: string): Promise<void> {
   // supabase/migrations/00000000000003_functions.sql.
   const { error } = await callRpc(db(), "delete_banner_and_close_gap", { p_id: id });
   if (error) throw new Error(error.message);
+  bustStorefrontCache();
 }
 
 export async function setBannerActive(id: string, active: boolean): Promise<Banner> {
@@ -244,6 +248,7 @@ export async function setBannerActive(id: string, active: boolean): Promise<Bann
   ) as BannerRow | null;
 
   if (!row) throw new Error(`Banner ${id} not found`);
+  bustStorefrontCache();
   return fromRow(row);
 }
 
@@ -273,4 +278,5 @@ export async function moveBanner(id: string, direction: "up" | "down"): Promise<
     updateTable(db(), "banners", { position: positionB }).eq("id", ordered[index].id),
     updateTable(db(), "banners", { position: positionA }).eq("id", ordered[target].id),
   ]);
+  bustStorefrontCache();
 }

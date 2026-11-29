@@ -6,6 +6,8 @@
  * `formatMoney`. This avoids floating-point drift in cart and tax maths.
  */
 
+import type { SizeChart } from "./size-chart";
+
 /**
  * Category and collection slugs are plain strings rather than literal unions
  * because both are editable from the admin panel. The seeded taxonomy is in
@@ -182,6 +184,16 @@ export interface Product {
   /** Original price in minor units when the item is marked down. */
   compareAtPrice?: number;
   sizeSystem: SizeSystem;
+  /**
+   * The merchant's own size-guide picture for this product (Admin → Size guides). Absent
+   * means the built-in chart for the size system.
+   */
+  sizeGuideId?: string;
+  /**
+   * This product's own size chart (Admin → product → Sizes). Absent means the built-in
+   * chart for the size system.
+   */
+  sizeChart?: SizeChart;
   colors: ProductColor[];
   sizes: ProductSize[];
   /** Long description, rendered as paragraphs. */

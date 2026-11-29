@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Product, ProductColor, ProductSize, ProductStatus } from "@/lib/types";
+import { parseSizeChart } from "@/lib/size-chart";
 import { isUploadedImage } from "@/lib/uploads";
 import { slugify } from "@/lib/utils";
 import { recordAudit } from "@/server/audit";
@@ -156,6 +157,32 @@ function parseProductForm(formData: FormData): {
   const colors = parseColors(formData);
   const sizes = parseSizes(formData);
 
+  /*
+   * The editor submits the chart as one JSON field, or an empty string when the merchant
+   * has not switched on a chart of their own. Empty means "built-in chart" (null), and an
+   * absent field means "leave it alone". Anything that does not parse is refused rather
+   * than quietly dropped, so a typo cannot silently remove a chart the merchant typed.
+   */
+  let sizeChart: ProductInput["sizeChart"];
+  if (formData.has("sizeChart")) {
+    const rawChart = String(formData.get("sizeChart") ?? "").trim();
+
+    if (!rawChart) {
+      sizeChart = null;
+    } else {
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawChart);
+      } catch {
+        parsedJson = undefined;
+      }
+
+      const parsed = parseSizeChart(parsedJson);
+      if ("error" in parsed) fieldErrors.sizeChart = parsed.error;
+      else sizeChart = parsed.chart;
+    }
+  }
+
   if (!name) fieldErrors.name = "A product name is required.";
   if (!tagline) fieldErrors.tagline = "A one-line tagline is required.";
   if (!category) fieldErrors.category = "Choose a category.";
@@ -188,6 +215,15 @@ function parseProductForm(formData: FormData): {
     price,
     compareAtPrice: compareAtPrice && Number.isFinite(compareAtPrice) ? compareAtPrice : undefined,
     sizeSystem: (String(formData.get("sizeSystem") ?? "alpha") || "alpha") as ProductInput["sizeSystem"],
+    /*
+     * The field is only in the form when there are size guides to choose from, so its
+     * absence means "leave it", not "clear it". An empty value is the merchant picking
+     * "built-in chart". A guide id that no longer exists is rejected by the foreign key.
+     */
+    sizeGuideId: formData.has("sizeGuideId")
+      ? String(formData.get("sizeGuideId") ?? "").trim() || null
+      : undefined,
+    sizeChart,
     colors,
     sizes,
     description: String(formData.get("description") ?? "").trim(),

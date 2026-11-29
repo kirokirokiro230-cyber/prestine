@@ -7,18 +7,21 @@ import {
   toSummary,
 } from "./product-utils";
 import { submittedToDisplayReview } from "./review-reasons";
+import type { SizeGuideImage } from "./size-guide-images";
 import type { StyleLookCard } from "./style-looks";
+import { getSizeGuide } from "@/server/repositories/size-guides";
 import { listSubmittedReviewsForProduct } from "@/server/repositories/reviews";
-import { listLiveBanners } from "@/server/repositories/banners";
+import { listBanners } from "@/server/repositories/banners";
 import { listLooksForProduct } from "@/server/repositories/looks";
 import { listActiveProducts } from "@/server/repositories/products";
-import { getSettings, listHiddenReviewIds } from "@/server/repositories/settings";
 import {
-  getCategory as readCategory,
-  getCollection as readCollection,
-  listCategories,
-  listCollections,
-} from "@/server/repositories/taxonomy";
+  getSettings,
+  listHiddenReviewIds,
+  listPromoCodes,
+} from "@/server/repositories/settings";
+import { listCategories, listCollections } from "@/server/repositories/taxonomy";
+import { cachedRead } from "@/server/read-cache";
+import { bannerState } from "./banners";
 import type {
   Banner,
   Category,
@@ -64,46 +67,68 @@ export { isNew, isOnSale, primaryBadge, toSummary };
  * call is a network round trip, so the same request would otherwise open the same
  * query a handful of times over. `cache()` collapses repeat calls with the same
  * arguments into one within a single request, and resets on the next one — exactly the
- * lifetime this needs, since a merchant's edit must still be visible on the very next
- * request rather than staying stale for a fixed TTL.
+ * lifetime this needs within one request.
+ *
+ * Across requests, the underlying reads go through `cachedRead`
+ * (`src/server/read-cache.ts`): shared between shoppers, emptied the moment the admin
+ * panel saves a change, and expired after a minute for edits made outside the app. This
+ * layer is display only. Checkout reads the repositories directly so a price is never
+ * taken from a cache.
  */
+const loadSettings = cachedRead("settings", getSettings);
+const loadProducts = cachedRead("products", listActiveProducts);
+const loadCategories = cachedRead("categories", listCategories);
+const loadCollections = cachedRead("collections", listCollections);
+const loadBanners = cachedRead("banners", listBanners);
+const loadPromoCodes = cachedRead("promo-codes", listPromoCodes);
+
 export const storeSettings = cache(async (): Promise<StoreSettings> => {
-  return getSettings();
+  return loadSettings();
 });
 
 export const allProducts = cache(async (): Promise<Product[]> => {
-  return listActiveProducts();
+  return loadProducts();
 });
 
 export const allCategories = cache(async (): Promise<Category[]> => {
-  return listCategories();
+  return loadCategories();
+});
+
+/**
+ * Promotion codes for the cart's instant quote. Display only: the server re-validates
+ * the code against the database when the order is placed.
+ */
+export const storefrontPromoCodes = cache(async () => {
+  return loadPromoCodes();
 });
 
 /**
  * Hero slides the shopper should see right now.
  *
- * Filtering on active state and schedule happens in the repository, so a page can
- * never accidentally render a queued or expired slide.
+ * The schedule and active checks run here, per request, over the cached slide list. The
+ * list itself can be a minute old, but whether a slide has started or ended is decided
+ * against the current time, so a scheduled slide appears and expires on the dot.
  */
 export const heroBanners = cache(async (): Promise<Banner[]> => {
-  return listLiveBanners();
+  const now = Date.now();
+  return (await loadBanners()).filter((banner) => bannerState(banner, now) === "live");
 });
 
 /** Collections shown in navigation — hidden ones stay reachable by URL. */
 export const navCollections = cache(async (): Promise<Collection[]> => {
-  return (await listCollections()).filter((collection) => !collection.hidden);
+  return (await loadCollections()).filter((collection) => !collection.hidden);
 });
 
 export const allCollections = cache(async (): Promise<Collection[]> => {
-  return listCollections();
+  return loadCollections();
 });
 
 export async function getCategory(slug: string): Promise<Category | undefined> {
-  return readCategory(slug);
+  return (await allCategories()).find((category) => category.slug === slug);
 }
 
 export async function getCollection(slug: string): Promise<Collection | undefined> {
-  return readCollection(slug);
+  return (await allCollections()).find((collection) => collection.slug === slug);
 }
 
 /* ------------------------------------------------------------------ */
@@ -333,7 +358,7 @@ const SIZE_ORDER = [
  * items a filter would add rather than watching every count collapse to zero.
  */
 export async function buildFacets(source: Product[]): Promise<FacetSet> {
-  const categories = await listCategories();
+  const categories = await allCategories();
 
   const categoryCounts = new Map<CategorySlug, number>();
   const departmentCounts = new Map<Department, number>();
@@ -491,6 +516,29 @@ export async function relatedProducts(product: Product, limit = 4): Promise<Prod
   }
 
   return [...picked.values()].slice(0, limit);
+}
+
+/* ------------------------------------------------------------------ */
+/* Size guide picture                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The merchant's own size-guide picture for a product, or `null` for the built-in chart.
+ *
+ * Fails soft, like `stylingFor`: it runs on every product page and the guide is an extra.
+ * A table that does not exist yet (migration 22 not run), a guide deleted a moment ago or
+ * a database blip all answer "use the built-in chart" rather than throwing. Products with
+ * no guide chosen skip the query altogether.
+ */
+export async function sizeGuideFor(product: Product): Promise<SizeGuideImage | null> {
+  if (!product.sizeGuideId) return null;
+
+  try {
+    return (await getSizeGuide(product.sizeGuideId)) ?? null;
+  } catch (error) {
+    console.error(`[size-guide] could not load the guide for ${product.id}:`, error);
+    return null;
+  }
 }
 
 /* ------------------------------------------------------------------ */

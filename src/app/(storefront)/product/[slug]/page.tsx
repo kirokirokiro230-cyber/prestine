@@ -15,6 +15,7 @@ import {
   getProductBySlug,
   getProductReviews,
   relatedProducts,
+  sizeGuideFor,
   storeSettings,
   stylingFor,
   toSummary,
@@ -68,12 +69,13 @@ export default async function ProductPage({
   const requestedColor = Array.isArray(query.color) ? query.color[0] : query.color;
   const color = product.colors.find((c) => c.id === requestedColor) ?? product.colors[0];
 
-  const [category, related, reviews, settings, styling] = await Promise.all([
+  const [category, related, reviews, settings, styling, sizeGuide] = await Promise.all([
     getCategory(product.category),
     relatedProducts(product, 4),
     getProductReviews(product),
     storeSettings(),
     stylingFor(product),
+    sizeGuideFor(product),
   ]);
 
   const summary = toSummary(product);
@@ -166,6 +168,8 @@ export default async function ProductPage({
             <PurchasePanel
               product={summary}
               fitNote={product.fitNote}
+              sizeGuide={sizeGuide ? { name: sizeGuide.name, imageUrl: sizeGuide.imageUrl } : null}
+              sizeChart={product.sizeChart ?? null}
               initialColorId={color.id}
               deliveryDays={{
                 min: settings.deliveryDaysMin,

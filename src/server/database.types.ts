@@ -111,6 +111,24 @@ export interface ProductRow {
   taxable: boolean;
   seo_title: string | null;
   seo_description: string | null;
+  /**
+   * Added by migration 22, so a row read before that migration has run has no such column:
+   * read it as `?? null`.
+   */
+  size_guide_id?: string | null;
+  /**
+   * Added by migration 23, so a row read before that migration has run has no such column.
+   * Untrusted shape: read it through `readSizeChart`, not directly.
+   */
+  size_chart?: unknown;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SizeGuideRow {
+  id: string;
+  name: string;
+  image_url: string;
   created_at: string;
   updated_at: string;
 }
@@ -746,6 +764,7 @@ export interface Database {
         | "updated_at"
         | "processed_at"
       >;
+      size_guides: Table<SizeGuideRow, "created_at" | "updated_at">;
       style_looks: Table<StyleLookRow, "active" | "position" | "created_at" | "updated_at">;
       style_look_products: Table<StyleLookProductRow, "position" | "shown">;
       email_templates: Table<EmailTemplateRow, "enabled" | "heading" | "body" | "updated_at">;

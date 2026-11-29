@@ -100,6 +100,17 @@ export function guideForSystem(system: SizeSystem): SizeGuide | null {
 
 const CM_PER_INCH = 2.54;
 
+/**
+ * Centimetres to inches, to two decimals, which is what a stored chart keeps.
+ *
+ * The inverse of `inUnit(x, "cm")`: 101.6 cm is 40 in, and 100 cm is 39.37 in, which shows
+ * back as 100.0 cm on the storefront. Used by the admin editor so a merchant can type in
+ * centimetres; the chart itself is always stored in inches.
+ */
+export function cmToInches(cm: number): number {
+  return Math.round((cm / CM_PER_INCH) * 100) / 100;
+}
+
 /** A measurement in inches as the number to show in the chosen unit. */
 export function inUnit(inches: number, unit: MeasurementUnit): number {
   return unit === "cm" ? Math.round(inches * CM_PER_INCH * 10) / 10 : inches;
