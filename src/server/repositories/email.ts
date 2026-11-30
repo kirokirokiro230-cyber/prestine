@@ -217,11 +217,24 @@ export async function recordEmail(
  * ask twice. Asking twice is the worse failure, and the log records the attempt either
  * way so a genuine miss is still visible.
  */
-export async function markReviewRequested(orderId: string): Promise<void> {
-  const { error } = await updateTable(db(), "orders", {
+export async function markReviewRequested(orderId: string): Promise<boolean> {
+  /*
+   * Conditional on the request not having been claimed already, and it reports whether THIS
+   * call made the claim. Two overlapping sweeps both read the same due list; with an
+   * unconditional update both "claimed" every order and both sent the email, which the
+   * comment above exists to prevent. Now only the sweep whose update actually changed the
+   * row goes on to send.
+   */
+  const { data, error } = await updateTable(db(), "orders", {
     review_requested_at: new Date().toISOString(),
-  }).eq("id", orderId);
+  })
+    .eq("id", orderId)
+    .is("review_requested_at", null)
+    .select("id")
+    .overrideTypes<Array<{ id: string }>, { merge: false }>();
+
   if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
 }
 
 /**

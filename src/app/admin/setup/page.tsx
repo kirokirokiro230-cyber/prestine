@@ -17,5 +17,10 @@ export const metadata: Metadata = {
  */
 export default async function SetupPage() {
   if (!(await needsFirstAdmin())) redirect("/admin/login");
-  return <SetupForm />;
+
+  // Mirrors the check in `createFirstAdmin`: required in production, optional in development.
+  const tokenRequired =
+    Boolean(process.env.ADMIN_SETUP_TOKEN?.trim()) || process.env.NODE_ENV === "production";
+
+  return <SetupForm tokenRequired={tokenRequired} />;
 }

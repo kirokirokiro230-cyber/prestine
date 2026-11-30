@@ -155,7 +155,13 @@ export async function handleWebhook(
   signature: string | null,
   webhookSecret: string | undefined,
   onProcess: (data: ProcessedWebhookData) => Promise<void>
-): Promise<{ success: boolean; message: string; unauthorized?: boolean }> {
+): Promise<{
+  success: boolean;
+  message: string;
+  unauthorized?: boolean;
+  /** Our side failed after the request was valid. The sender should deliver it again. */
+  retryable?: boolean;
+}> {
   try {
     /*
      * Always verify. An earlier version only checked the signature when both the
@@ -185,18 +191,33 @@ export async function handleWebhook(
     // Process data
     const processedData = processWebhookPayload(payload);
 
-    // Execute callback
-    await onProcess(processedData);
+    /*
+     * Our own failure, as opposed to a bad request. A 4xx tells a sender the message is
+     * wrong and not worth repeating, so a database error reported as one made the courier
+     * drop a scan we would have handled a minute later. Reported as retryable, with a fixed
+     * message: the underlying text can be a Postgres error and is not for the sender.
+     */
+    try {
+      await onProcess(processedData);
+    } catch (processingError) {
+      console.error('Webhook processing error:', processingError);
+      return {
+        success: false,
+        message: 'Webhook processing failed',
+        retryable: true,
+      };
+    }
 
     return {
       success: true,
       message: 'Webhook processed successfully',
     };
   } catch (error) {
-    console.error('Webhook processing error:', error);
+    // Reached only for a body that is not valid JSON.
+    console.error('Webhook body error:', error instanceof Error ? error.message : error);
     return {
       success: false,
-      message: error instanceof Error ? error.message : 'Unknown error',
+      message: 'Invalid webhook body',
     };
   }
 }

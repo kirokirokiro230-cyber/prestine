@@ -1,4 +1,5 @@
 import { addressName } from "@/lib/format";
+import type { CodOrderSummary } from "@/lib/cod-limits";
 import type { Address, Order, OrderLine } from "@/lib/types";
 import { callRpc, db, insertInto, unwrap, updateTable } from "../supabase";
 import type { OrderLineRow, OrderNoteRow, OrderRow } from "../database.types";
@@ -185,6 +186,93 @@ export async function listOrdersForCustomer(customerId: string): Promise<Order[]
       .overrideTypes<OrderRow[], { merge: false }>(),
   );
   return assembleOrders(rows);
+}
+
+/**
+ * How many orders are waiting to be packed: processing, and either paid or cash on delivery.
+ *
+ * Exists for the admin sidebar badge. That badge used to come from `dashboardMetrics`, which
+ * reads EVERY order with its lines and notes into memory, on every admin page view and every
+ * action re-render, to look at one number. A head-only count asks the database for the number
+ * and transfers nothing. An unpaid prepaid order is not work to do, so it is not counted (the
+ * same rule as `isFulfillable` in `src/lib/order-display.ts`).
+ *
+ * Returns 0 on a failed count rather than throwing: it labels a menu entry and must not take
+ * the whole admin panel down with it.
+ */
+export async function countOrdersToFulfil(): Promise<number> {
+  try {
+    const { count, error } = await db()
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "processing")
+      .or("payment_method.eq.cod,payment_status.eq.paid");
+
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  } catch (error) {
+    console.error("[orders] could not count orders to fulfil:", error);
+    return 0;
+  }
+}
+
+/**
+ * Cash-on-delivery orders that count toward a shopper's limit (`src/lib/cod-limits.ts`).
+ *
+ * Two bounded reads rather than one over every COD order ever placed: what was placed in the
+ * last `sinceMs`, and what is still in flight at any age. Everything else cannot count, so it
+ * is never read. Only the columns the decision needs are selected, never the whole order.
+ *
+ * Throws on a database error: the caller is deciding whether to accept an order that costs
+ * real money to deliver, and "could not check" is not the same as "no orders".
+ */
+export async function listCodOrdersForLimits(sinceMs: number): Promise<CodOrderSummary[]> {
+  type Row = Pick<
+    OrderRow,
+    "id" | "customer_id" | "ship_phone" | "ship_line1" | "ship_postal_code" | "status" | "placed_at"
+  >;
+  const columns = "id, customer_id, ship_phone, ship_line1, ship_postal_code, status, placed_at";
+  const since = new Date(Date.now() - sinceMs).toISOString();
+
+  const [recent, inFlight] = await Promise.all([
+    db()
+      .from("orders")
+      .select(columns)
+      .eq("payment_method", "cod")
+      .neq("status", "cancelled")
+      .gte("placed_at", since)
+      .limit(500)
+      .overrideTypes<Row[], { merge: false }>(),
+    db()
+      .from("orders")
+      .select(columns)
+      .eq("payment_method", "cod")
+      .in("status", ["processing", "shipped"])
+      .limit(500)
+      .overrideTypes<Row[], { merge: false }>(),
+  ]);
+
+  const rows = [...unwrap(recent), ...unwrap(inFlight)];
+
+  // The two reads overlap (a recent order that is still in flight), so de-duplicate.
+  const seen = new Set<string>();
+  const summaries: CodOrderSummary[] = [];
+
+  for (const row of rows) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+
+    summaries.push({
+      customerId: row.customer_id,
+      phone: row.ship_phone,
+      line1: row.ship_line1,
+      postalCode: row.ship_postal_code,
+      status: row.status,
+      placedAt: row.placed_at,
+    });
+  }
+
+  return summaries;
 }
 
 /**

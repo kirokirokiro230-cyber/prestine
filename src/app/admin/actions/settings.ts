@@ -78,6 +78,87 @@ export async function saveSettingsAction(
     const firstOrderPercent = Number(String(formData.get("firstOrderDiscountPercent") ?? ""));
 
     const fieldErrors: Record<string, string> = {};
+
+    /*
+     * A blank number is a mistake, not a zero. `Number("")` is 0, so an empty tax rate, return
+     * window or delivery range passed every range check below and was saved as 0: no tax, no
+     * returns, "0 business days". Zero is a legitimate value for several of these, but it has
+     * to be typed.
+     */
+    for (const field of [
+      "taxRate",
+      "freeShippingThreshold",
+      "standardShippingRate",
+      "returnWindowHours",
+      "homeNewArrivalsCount",
+      "deliveryDaysMin",
+      "deliveryDaysMax",
+      "reviewRequestDelayDays",
+      "codFee",
+      "codMinOrder",
+      "codMaxOrder",
+      "firstOrderDiscountPercent",
+    ]) {
+      if (!String(formData.get(field) ?? "").trim()) {
+        fieldErrors[field] = "Enter a number. Use 0 if you mean none.";
+      }
+    }
+
+    /*
+     * Currency and locale feed `Intl.NumberFormat` on every page. An invalid value does not
+     * fail on save; it throws on the next page load, for every visitor, including the admin
+     * page needed to put it right. Checked here by building the formatter itself.
+     */
+    const currency = String(formData.get("currency") ?? "").trim().toUpperCase();
+    const locale = String(formData.get("locale") ?? "").trim();
+    let localeOk = false;
+    try {
+      localeOk = locale !== "" && Intl.NumberFormat.supportedLocalesOf([locale]).length > 0;
+    } catch {
+      // A malformed tag throws RangeError rather than returning an empty list.
+    }
+    if (!localeOk) fieldErrors.locale = "Enter a locale such as en-IN.";
+
+    let currencyOk = /^[A-Z]{3}$/.test(currency);
+    if (currencyOk && localeOk) {
+      try {
+        new Intl.NumberFormat(locale, { style: "currency", currency });
+      } catch {
+        currencyOk = false;
+      }
+    }
+    if (!currencyOk) fieldErrors.currency = "Enter a three-letter currency code such as INR.";
+
+    /*
+     * Public contact and link fields. The social links are written straight into `href`s in the
+     * footer, so only https is accepted; React blocks `javascript:` URLs, but the check belongs
+     * where the value is saved rather than being left to whatever renders it.
+     */
+    const contactEmail = String(formData.get("email") ?? "").trim();
+    if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contactEmail)) {
+      fieldErrors.email = "Enter a valid email address.";
+    }
+    for (const field of ["instagram", "pinterest", "youtube"]) {
+      const link = String(formData.get(field) ?? "").trim();
+      if (link && !/^https:\/\/\S+$/i.test(link)) {
+        fieldErrors[field] = "Use a full https:// link, or leave it blank.";
+      }
+    }
+
+    // A form padded to a megabyte would be stored and then shipped in every page's markup.
+    for (const [field, limit] of [
+      ["name", 80],
+      ["legalName", 160],
+      ["tagline", 200],
+      ["description", 600],
+      ["address", 400],
+      ["phone", 40],
+    ] as const) {
+      if (String(formData.get(field) ?? "").length > limit) {
+        fieldErrors[field] = `Keep this under ${limit} characters.`;
+      }
+    }
+
     /*
      * Whole percentages only, and capped at 100 by the database as well. A fractional or
      * negative figure would produce an odd discount, and "10.5" is more likely a typo for
@@ -166,7 +247,17 @@ export async function saveSettingsAction(
     }
 
     if (Object.keys(fieldErrors).length > 0) {
-      return { fieldErrors, error: "Fix the highlighted fields and try again." };
+      /*
+       * Not every field in the form has a place to show its own message, so the summary
+       * names each one with its reason. "Fix the highlighted fields" on its own pointed at
+       * nothing for the currency, locale, email and link fields.
+       */
+      const words = (field: string) =>
+        field.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+      const summary = Object.entries(fieldErrors)
+        .map(([field, message]) => `${words(field)}: ${message}`)
+        .join(" ");
+      return { fieldErrors, error: `Fix this and try again. ${summary}` };
     }
 
     await updateSettings({
@@ -178,8 +269,9 @@ export async function saveSettingsAction(
       email: String(formData.get("email") ?? "").trim(),
       phone: String(formData.get("phone") ?? "").trim(),
       address: String(formData.get("address") ?? "").trim(),
-      currency: String(formData.get("currency") ?? "USD").trim().toUpperCase(),
-      locale: String(formData.get("locale") ?? "en-US").trim(),
+      // Validated above, so there is no silent default to USD / en-US for a missing field.
+      currency,
+      locale,
       // Stored as a fraction; entered as a percentage, which is how people think.
       taxRate: taxPercent / 100,
       freeShippingThreshold: freeShipping,

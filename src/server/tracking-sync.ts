@@ -49,6 +49,7 @@ import {
   markCodOrderCollected,
   updateOrderStatus,
 } from "./repositories/orders";
+import { getShipmentByWaybill } from "./repositories/shipping";
 import { callRpc, db } from "./supabase";
 import type { ShippingInfoRow } from "./database.types";
 
@@ -329,6 +330,64 @@ export async function syncTracking(options?: {
   result.examined = shipments.length;
   if (shipments.length === 0) return result;
 
+  await pollShipments(shipments, result);
+  return result;
+}
+
+/**
+ * Re-sync specific waybills now, rather than waiting for the next sweep.
+ *
+ * Used by the Delhivery push webhook. A pushed event is only a prompt that something
+ * changed; what is written is what the pull API reports, through exactly the code the
+ * sweep uses. That keeps one definition of "picked up" and "delivered" (the courier's own
+ * date fields) instead of a second one guessed from status text, and means a push cannot
+ * move an order in a way a poll would not.
+ *
+ * Throws if Delhivery could not be asked, so the webhook can answer with a failure and be
+ * retried. A waybill this shop does not know is not an error.
+ */
+export async function syncWaybills(waybills: string[]): Promise<TrackingSyncResult> {
+  const result: TrackingSyncResult = {
+    examined: 0,
+    updated: 0,
+    delivered: 0,
+    ordersAdvanced: [],
+    unknown: 0,
+    errors: [],
+  };
+
+  const wanted = [...new Set(waybills.filter(Boolean))];
+  if (wanted.length === 0) return result;
+
+  const rows: ShippingInfoRow[] = [];
+  for (const waybill of wanted) {
+    const row = await getShipmentByWaybill(waybill);
+    if (row) rows.push(row as unknown as ShippingInfoRow);
+  }
+
+  result.examined = rows.length;
+  if (rows.length === 0) return result;
+
+  await pollShipments(rows, result);
+
+  // Unlike the sweep, a push has nobody to read an error report afterwards. Surface it.
+  if (result.errors.length > 0) {
+    throw new Error(result.errors.map((entry) => `${entry.waybill}: ${entry.error}`).join("; "));
+  }
+
+  return result;
+}
+
+/**
+ * Ask Delhivery about these shipments and apply the answers.
+ *
+ * Shared by the scheduled sweep and the push webhook. Never throws for one bad shipment;
+ * failures are collected on `result`.
+ */
+async function pollShipments(
+  shipments: ShippingInfoRow[],
+  result: TrackingSyncResult,
+): Promise<void> {
   const client = getDelhiveryClient();
 
   /*
@@ -342,6 +401,13 @@ export async function syncTracking(options?: {
 
   for (const batch of chunk(shipments, BATCH_SIZE)) {
     const waybills = batch.map((shipment) => shipment.waybill);
+
+    /*
+     * Stamped before asking, for every waybill in the batch. The queue is ordered by this, so
+     * a waybill Delhivery does not recognise, or a batch that fails outright, still goes to
+     * the back instead of sitting at the front of every sweep and starving the rest.
+     */
+    await markPolled(waybills);
 
     let response: DelhiveryTrackingResponse;
     try {
@@ -388,6 +454,21 @@ export async function syncTracking(options?: {
 
     result.unknown += waybills.filter((waybill) => !seen.has(waybill)).length;
   }
+}
 
-  return result;
+/**
+ * Record that these waybills were just asked about. Best effort: a database that has not
+ * had migration 25 yet has no such function, and not being able to stamp the queue must
+ * never stop the sweep from doing its real job.
+ */
+async function markPolled(waybills: string[]): Promise<void> {
+  try {
+    const { error } = await callRpc(db(), "touch_shipments_polled", { p_waybills: waybills });
+    if (error) throw new Error(error.message);
+  } catch (error) {
+    console.warn(
+      "[tracking] could not record the poll time (is migration 25 applied?):",
+      error instanceof Error ? error.message : error,
+    );
+  }
 }

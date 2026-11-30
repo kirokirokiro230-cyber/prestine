@@ -69,6 +69,7 @@ export function EmailManager({
   dueReviewCount,
   reviewDelayDays,
   canManageTemplates,
+  canCompose,
 }: {
   templates: EmailTemplate[];
   log: EmailRecord[];
@@ -78,6 +79,8 @@ export function EmailManager({
   dueReviewCount: number;
   reviewDelayDays: number;
   canManageTemplates: boolean;
+  /** May send a free-form message to any address. Owner and manager only. */
+  canCompose: boolean;
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -109,7 +112,7 @@ export function EmailManager({
         </div>
 
         <div className="flex flex-col gap-6">
-          <CustomEmailPanel configured={configured} />
+          {canCompose ? <CustomEmailPanel configured={configured} /> : null}
           <LogPanel log={log} />
         </div>
       </div>

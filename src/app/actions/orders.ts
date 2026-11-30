@@ -10,7 +10,12 @@ import { dispatchStatusEmail } from "@/server/email/dispatch";
 import { announce } from "@/server/notifications";
 import { cancelCourierBooking, checkCancellable } from "@/server/order-cancellation";
 import { closePaymentIfOpen, settleCashfreePayment } from "@/server/payment-settlement";
-import { cancelOrderAsCustomer, getOrder } from "@/server/repositories/orders";
+import { currentCustomer } from "@/server/customer-session";
+import {
+  cancelOrderAsCustomer,
+  getOrder,
+  listOrdersForCustomer,
+} from "@/server/repositories/orders";
 import { getReturnsForOrders } from "@/server/repositories/shipping";
 
 /**
@@ -90,11 +95,16 @@ export async function lookupOrders(refs: OrderRef[]): Promise<Order[]> {
 
   if (missed) await recordFailedLogin(lockKey);
 
-  /*
-   * Attach each order's return, so the page can say "Return requested" instead of offering
-   * the button again. One query for all of them. `getReturnsForOrders` selects named
-   * columns and never the full UPI ID, so only the masked hint can reach the browser.
-   */
+  return withReturns(found);
+}
+
+/**
+ * Attach each order's return, so the page can say "Return requested" instead of offering
+ * the button again, and sort newest first. One query for all of them.
+ * `getReturnsForOrders` selects named columns and never the full UPI ID, so only the masked
+ * hint can reach the browser.
+ */
+async function withReturns(found: Order[]): Promise<Order[]> {
   if (found.length > 0) {
     const returns = await getReturnsForOrders(found.map((order) => order.id));
 
@@ -112,6 +122,25 @@ export async function lookupOrders(refs: OrderRef[]): Promise<Order[]> {
   }
 
   return found.sort((a, b) => b.placedAt.localeCompare(a.placedAt));
+}
+
+/**
+ * Every order belonging to the signed-in customer.
+ *
+ * The account's own history, read by the session rather than by claim ticket. Order history
+ * used to be built only from references kept in this browser, so a customer who signed in on
+ * a new phone, cleared their browser data, or signed out (which now forgets the stored
+ * references) saw "No orders yet" for orders they had paid for. The session is the proof
+ * here, so no reference or email is needed and there is nothing to guess.
+ *
+ * Returns nothing for a visitor who is not signed in.
+ */
+export async function lookupMyOrders(): Promise<Order[]> {
+  const customer = await currentCustomer();
+  if (!customer) return [];
+
+  const orders = await listOrdersForCustomer(customer.id);
+  return withReturns(orders.map(forCustomer));
 }
 
 /** Single lookup, used by the confirmation page. */

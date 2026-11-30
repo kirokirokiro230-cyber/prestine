@@ -8,46 +8,37 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleWebhook, type ProcessedWebhookData } from '@/lib/delhivery/webhook';
 import { callRpc, db } from '@/server/supabase';
+import { afterResponse } from '@/server/email/after-response';
+import { syncWaybills } from '@/server/tracking-sync';
 
 /**
- * Process webhook data and update database
+ * Record a pushed scan, then let the tracking sync decide what it means.
  *
- * Goes through the shared lazy client in `src/server/supabase.ts` rather than
- * constructing its own. The previous version built one at module scope with
- * `process.env.SUPABASE_URL!`, which turned a missing variable into a throw the
- * moment anything *imported* this route rather than a clear failure when it was
- * called — the same trap documented at length on the lazy client in
- * `src/server/repositories/shipping.ts`. `callRpc` also type-checks these two
- * argument lists against `database.types.ts`, which a bare `.rpc()` string call
- * did not, and it is what `src/server/tracking-sync.ts` already uses for the
- * very same pair of functions.
+ * ## Why this does not write the status itself
+ *
+ * It used to write the pushed status straight onto the shipment and derive "picked up" and
+ * "delivered" from the status TEXT with `includes('picked')` and `includes('delivered')`.
+ * Those match "Not Picked", "Undelivered", "Not Delivered" and "RTO Delivered", so a failed
+ * delivery attempt set `delivered_at`. That column is write-once (`coalesce`) and the sweep
+ * stops polling a shipment once it is set, so one failed attempt could end tracking for a
+ * parcel that had not arrived, and open the returns window from a delivery that never
+ * happened. It also never moved the order, so even a genuine "Delivered" left the order
+ * `processing`. And it wrote whatever arrived with no regard for order, so a late-delivered
+ * old event could overwrite a newer status.
+ *
+ * Now the push is a prompt. The scan is stored (idempotent, so a repeated delivery is
+ * harmless) and `syncWaybills` asks Delhivery's pull API about that waybill and applies the
+ * answer through the same code the scheduled sweep uses. One definition of picked up and
+ * delivered (the courier's own date fields), one path that advances the order, and nothing
+ * the courier sends out of order can move a status backwards.
+ *
+ * Goes through the shared lazy client in `src/server/supabase.ts` rather than constructing
+ * its own, for the reason documented on `repositories/shipping.ts`: a client built at module
+ * scope turns a missing variable into a crash on import.
  */
 async function processWebhookData(data: ProcessedWebhookData): Promise<void> {
-  const {
-    waybill,
-    status,
-    statusCode,
-    scanDatetime,
-    location,
-    instructions,
-  } = data;
+  const { waybill, statusCode, status, scanDatetime, location, instructions } = data;
 
-  // Update shipment status
-  const { error: updateError } = await callRpc(db(), 'update_shipment_status', {
-    p_waybill: waybill,
-    p_status: status,
-    p_status_code: statusCode,
-    p_location: location,
-    p_picked_up_at: status.toLowerCase().includes('picked') ? scanDatetime : null,
-    p_delivered_at: status.toLowerCase().includes('delivered') ? scanDatetime : null,
-  });
-
-  if (updateError) {
-    console.error('Failed to update shipment status:', updateError);
-    throw new Error(updateError.message);
-  }
-
-  // Add scan entry
   if (scanDatetime) {
     const { error: scanError } = await callRpc(db(), 'add_shipping_scan', {
       p_waybill: waybill,
@@ -60,13 +51,27 @@ async function processWebhookData(data: ProcessedWebhookData): Promise<void> {
       p_raw_data: data.rawPayload,
     });
 
+    // Secondary to the sync below, which re-reads the whole history anyway.
     if (scanError) {
-      console.error('Failed to add shipping scan:', scanError);
-      // Don't throw - scan is secondary
+      console.error('Failed to add shipping scan:', scanError.message);
     }
   }
-}
 
+  /*
+   * After the response, not before it. Delhivery's own notes warn that a slow answer times out
+   * on their side and the scan is missed, and the pull API plus a few database writes is not
+   * fast. Nothing is lost if this fails: the scan above is already stored and the scheduled
+   * sweep reads the same data, which is the arrangement 	racking-sync.ts describes (push for
+   * latency, pull for correctness).
+   */
+  afterResponse(async () => {
+    try {
+      await syncWaybills([waybill]);
+    } catch (error) {
+      console.error(`[delhivery] could not sync  after a push:`, error);
+    }
+  });
+}
 export async function POST(request: NextRequest) {
   const webhookSecret = process.env.DELHIVERY_WEBHOOK_SECRET?.trim();
 
@@ -99,6 +104,10 @@ export async function POST(request: NextRequest) {
       if (result.unauthorized) {
         console.error('[delhivery] webhook signature did not match; rejecting.');
         return NextResponse.json({ error: result.message }, { status: 401 });
+      }
+      // Our side failed (the database, or Delhivery's pull API): a 5xx so the sender retries.
+      if (result.retryable) {
+        return NextResponse.json({ error: result.message }, { status: 500 });
       }
       return NextResponse.json({ error: result.message }, { status: 400 });
     }

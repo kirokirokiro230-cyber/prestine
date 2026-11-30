@@ -36,6 +36,19 @@ export type SmsResult =
  */
 export async function sendSms(to: string, body: string): Promise<SmsResult> {
   /*
+   * Never in production. Logging the message prints the one-time code and the phone number
+   * into server logs that are kept and read far more widely than the code is meant to be,
+   * and reporting "logged" as a success tells the shopper a text is coming when none is. On
+   * a production host with no provider configured the honest answer is a failure, which
+   * `issueCode` turns into "we could not send a code". The console path below stays for
+   * development, where it is the only way to finish a signup without an SMS account.
+   */
+  if (process.env.NODE_ENV === "production") {
+    console.error("[sms] no SMS transport is configured, so no code was sent. Set TWOFACTOR_API_KEY.");
+    return { status: "failed", error: "SMS is not configured." };
+  }
+
+  /*
    * Deliberately loud, and deliberately including the code.
    *
    * This is the only way to complete a signup with no SMS provider configured at all,

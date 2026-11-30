@@ -46,6 +46,7 @@ export default async function EmailPage() {
         dueReviewCount={due.length}
         reviewDelayDays={settings.reviewRequestDelayDays}
         canManageTemplates={can(admin, "settings:write")}
+        canCompose={can(admin, "email:send")}
       />
     </div>
   );

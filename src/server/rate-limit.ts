@@ -1,6 +1,6 @@
 import type { Lockout } from "@/lib/login-throttle";
 import { clientIp } from "./client-ip";
-import { loginLockout, recordFailedLogin } from "./login-attempts";
+import { reserveAttempt } from "./login-attempts";
 
 /**
  * Rate limits for public endpoints, and the one helper that applies them.
@@ -79,15 +79,17 @@ export async function consumeRateLimit(
   keys: string[],
   maxAttempts: number,
 ): Promise<Lockout | null> {
+  /*
+   * One atomic step per key: check the count and record this request together. The old
+   * shape read every key and recorded afterwards, so a burst of parallel requests all read
+   * the same low count and all went through. A request over the limit is still recorded,
+   * which keeps a client that keeps hammering locked.
+   */
   const lockouts = await Promise.all(
-    keys.map((key) => loginLockout(key, { maxAttempts })),
+    keys.map((key) => reserveAttempt(key, { maxAttempts })),
   );
 
-  const locked = lockouts.find((lockout) => lockout.locked);
-  if (locked) return locked;
-
-  await Promise.all(keys.map(recordFailedLogin));
-  return null;
+  return lockouts.find((lockout) => lockout.locked) ?? null;
 }
 
 /**

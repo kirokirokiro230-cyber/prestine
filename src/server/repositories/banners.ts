@@ -122,7 +122,13 @@ function assertValid(input: BannerInput): void {
   if (hasHref) {
     const href = input.ctaHref!.trim();
     // Internal paths or absolute https only. Blocks javascript: and data: URLs.
-    if (!href.startsWith("/") && !href.startsWith("https://")) {
+    //
+    // `//evil.example` and `/\evil.example` start with "/" but browsers read them as
+    // protocol-relative links to another site, so a link that looks internal would send
+    // shoppers off the shop from the home page. An internal path is "/" followed by
+    // something that is not "/" or "\".
+    const internal = /^\/(?![/\\])/.test(href) || href === "/";
+    if (!internal && !href.startsWith("https://")) {
       throw new Error("The link must start with / for an internal page, or https://");
     }
   }

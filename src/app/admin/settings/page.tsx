@@ -42,8 +42,7 @@ export default async function SettingsPage() {
           <li>
             <strong className="font-medium text-content">Data storage.</strong> Everything
             reads from and writes to Supabase Postgres. Set{" "}
-            <code className="font-mono text-xs">SUPABASE_URL</code>,{" "}
-            <code className="font-mono text-xs">SUPABASE_ANON_KEY</code> and{" "}
+            <code className="font-mono text-xs">SUPABASE_URL</code> and{" "}
             <code className="font-mono text-xs">SUPABASE_SERVICE_ROLE_KEY</code>, then run
             the migrations in <code className="font-mono text-xs">supabase/migrations/</code>{" "}
             against your project before anything in the admin panel will work.

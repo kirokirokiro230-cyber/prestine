@@ -11,6 +11,7 @@ import {
   type PricingRules,
 } from "@/lib/cart-math";
 import type { Address, CartLine, Order, OrderRef, PaymentMethod } from "@/lib/types";
+import { COD_WINDOW_MS, judgeCodOrder } from "@/lib/cod-limits";
 import { address as validateAddress, email as validateEmail } from "@/lib/validation";
 import {
   CashfreeApiError,
@@ -29,6 +30,7 @@ import { manifestShipmentForOrder } from "@/server/shipping-service";
 import {
   createOrder,
   getOrder,
+  listCodOrdersForLimits,
   setOrderPaymentAttempt,
 } from "@/server/repositories/orders";
 import { lookupOrder } from "./orders";
@@ -157,11 +159,30 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
     return { ok: false, error: "That is too many separate items for one order." };
   }
 
+  // These arrive from the browser, which can send anything. Checked for type before any of
+  // them is trimmed, so a crafted request gets a refusal rather than a thrown exception.
+  if (typeof input.email !== "string") return { ok: false, error: "Enter a valid email address." };
+  if (input.promoCode != null && typeof input.promoCode !== "string") {
+    return { ok: false, error: "That promotion code is not valid." };
+  }
+
   const emailError = validateEmail(input.email);
   if (emailError) return { ok: false, error: emailError };
 
   const addressError = validateAddress(input.address);
   if (addressError) return { ok: false, error: addressError };
+
+  /*
+   * A real Indian PIN code, for every order. The form insists on one, but the form is not
+   * the boundary: a direct call could take a prepaid payment against an address no courier
+   * can reach, and the failure would only surface after the money had moved, when the
+   * shipment is refused. First digit 1-9, six digits, nothing else.
+   */
+  const postalCode =
+    typeof input.address.postalCode === "string" ? input.address.postalCode.trim() : "";
+  if (!/^[1-9][0-9]{5}$/.test(postalCode)) {
+    return { ok: false, error: "Enter a valid 6-digit PIN code." };
+  }
 
   /* ---- Resolve the cart against the live catalogue -------------------- */
 
@@ -282,7 +303,9 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
   let firstOrderState: FirstOrderStatus = { kind: "unavailable" };
   if (customer && rules.firstOrderPercent > 0) {
-    firstOrderState = await firstOrderStatus(identity);
+    // `customer.id` so a "held by another order" answer can only ever name THIS customer's
+    // own order. The identity above includes an email and phone typed into the form.
+    firstOrderState = await firstOrderStatus(identity, undefined, customer.id);
   }
   const firstOrderEligible = firstOrderState.kind === "available";
 
@@ -290,7 +313,34 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
   const wantsCod = input.paymentMethod === "cod";
 
+  /*
+   * Can the courier reach this PIN code at all? Asked for every order, not only COD: a
+   * prepaid order to an unreachable PIN code is paid for and then cannot be shipped, which
+   * ends in a refund and an apology. Only a definite "no" refuses. `checkPincode` answers
+   * `"unknown"` when Delhivery is unreachable or not configured, and an outage on their side
+   * must not stop us taking orders (the same fail-open rule `src/server/delhivery.ts` states).
+   */
+  const service = await checkPincode(postalCode);
+  if (service.configured && service.serviceable === false) {
+    return {
+      ok: false,
+      error: "Sorry, we cannot deliver to that PIN code yet. Please check it, or try another address.",
+    };
+  }
+
   if (wantsCod) {
+    /*
+     * Cash on delivery needs a signed-in shopper. The page already sends everyone through
+     * sign-in before checkout, but this action is an endpoint and can be called without that
+     * page. A COD order is booked with the courier at once and costs freight both ways if
+     * nobody takes delivery, so the one payment method with no money behind it is not
+     * available to an anonymous caller. Accounts exist only after a phone number has been
+     * verified by code, which is the cost this puts in front of an abuser.
+     */
+    if (!customer) {
+      return { ok: false, error: "Please sign in to pay on delivery." };
+    }
+
     /*
      * Thresholds are tested against the discounted merchandise subtotal, the
      * same basis `codAvailability` uses in the browser, so the shopper is never
@@ -323,12 +373,6 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
      * because a courier API was briefly down costs more than accepting one
      * parcel that may need a call to arrange.
      */
-    const pincode = input.address.postalCode?.trim();
-    if (!pincode) {
-      return { ok: false, error: "Enter a PIN code to pay on delivery." };
-    }
-
-    const service = await checkPincode(pincode);
     if (service.configured && service.serviceable === true && service.cashOnDelivery === false) {
       return {
         ok: false,
@@ -336,6 +380,32 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
           "Cash on delivery is not offered at that PIN code. Please pay online to have it delivered there.",
       };
     }
+
+    /*
+     * How many cash-on-delivery orders this person already has open. See
+     * `src/lib/cod-limits.ts` for who counts as the same person and why. If the orders
+     * cannot be read, the order is refused rather than let through: an unverified COD order
+     * is exactly the case the limit exists for, and a database that cannot answer this would
+     * very likely fail the write that follows anyway.
+     */
+    let existingCod: Awaited<ReturnType<typeof listCodOrdersForLimits>>;
+    try {
+      existingCod = await listCodOrdersForLimits(COD_WINDOW_MS);
+    } catch (error) {
+      console.error("[checkout] could not read existing COD orders:", error);
+      return {
+        ok: false,
+        error: "We could not check cash on delivery just now. Please try again, or pay online.",
+      };
+    }
+
+    const verdict = judgeCodOrder(existingCod, {
+      customerId: customer.id,
+      phone: input.address.phone,
+      line1: input.address.line1,
+      postalCode,
+    });
+    if (!verdict.allowed) return { ok: false, error: verdict.reason };
   }
 
   const paymentMethod: PaymentMethod = wantsCod ? "cod" : "prepaid";
@@ -396,7 +466,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
    * ten minutes, but nobody should wait ten minutes for a card error).
    */
   if (summary.firstOrder) {
-    const claimed = await claimFirstOrder(identity, orderId, summary.discount);
+    const claimed = await claimFirstOrder(identity, orderId, summary.discount, customer?.id);
 
     if (claimed.kind !== "available") {
       return {
@@ -638,6 +708,20 @@ export async function resumePayment(ref: OrderRef): Promise<ResumePaymentResult>
     return { ok: false, error: "That order was cancelled, so it can no longer be paid." };
   }
 
+  /*
+   * An unpaid order stops being payable after a day. That is how long Cashfree keeps its
+   * own order open, and it is when the order stops holding the first-order discount (see
+   * migration 28). Without a limit here a week-old order could be revived with a fresh
+   * session, paid, and still carry a discount that someone else had since been given.
+   * They can place a new order from the same basket.
+   */
+  if (Date.now() - new Date(order.placedAt).getTime() > 24 * 60 * 60 * 1000) {
+    return {
+      ok: false,
+      error: "That order has expired, so it can no longer be paid. Please place a new order.",
+    };
+  }
+
   const config = cashfreeConfig();
   if (!config) {
     return { ok: false, error: "Payment is not available right now. Please try again shortly." };
@@ -774,6 +858,10 @@ export async function codEligibility(pincode: string): Promise<CodEligibility> {
    * outage would lose an order we could have taken — the same fail-open
    * reasoning `src/server/delhivery.ts` documents for serviceability itself.
    */
+  if (service.configured && service.serviceable === false) {
+    return { available: false, reason: "We cannot deliver to this PIN code yet." };
+  }
+
   if (service.configured && service.serviceable === true && service.cashOnDelivery === false) {
     return {
       available: false,

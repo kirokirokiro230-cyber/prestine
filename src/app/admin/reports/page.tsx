@@ -8,7 +8,7 @@ import { dashboardMetrics, revenueByCategory } from "@/server/metrics";
 import { listCustomers, listOrders } from "@/server/repositories/orders";
 import { listProducts } from "@/server/repositories/products";
 import { getSettings } from "@/server/repositories/settings";
-import { requireAdmin } from "@/server/session";
+import { requirePermission } from "@/server/session";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -19,7 +19,7 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ days?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission("reports:read");
   const { days: rawDays } = await searchParams;
   const days = WINDOWS.includes(Number(rawDays)) ? Number(rawDays) : 90;
 

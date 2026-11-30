@@ -12,7 +12,7 @@ import { FormFeedback, SubmitButton } from "./primitives";
  * Shown once, before any account exists. The password policy is enforced on the
  * server too — this form only surfaces it early.
  */
-export function SetupForm() {
+export function SetupForm({ tokenRequired }: { tokenRequired: boolean }) {
   const [state, action] = useActionState<AuthFormState, FormData>(createFirstAdmin, {});
 
   return (
@@ -40,12 +40,25 @@ export function SetupForm() {
 
           <FormFeedback error={state.error} />
 
+          {tokenRequired ? (
+            <TextField
+              label="Setup token"
+              name="setupToken"
+              type="password"
+              autoComplete="off"
+              hint="The ADMIN_SETUP_TOKEN value from your deployment settings. It stops a stranger who finds this page first from creating the owner account."
+              error={state.fieldErrors?.setupToken}
+              autoFocus
+              required
+            />
+          ) : null}
+
           <TextField
             label="Your name"
             name="name"
             autoComplete="name"
             error={state.fieldErrors?.name}
-            autoFocus
+            autoFocus={!tokenRequired}
             required
           />
 

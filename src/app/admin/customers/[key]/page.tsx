@@ -8,7 +8,7 @@ import { addressName, createMoneyFormatter, formatDate } from "@/lib/format";
 import { orderDisplayKey } from "@/lib/order-display";
 import { getCustomer } from "@/server/repositories/orders";
 import { getSettings } from "@/server/repositories/settings";
-import { requireAdmin } from "@/server/session";
+import { requirePermission } from "@/server/session";
 
 export const metadata: Metadata = { title: "Customer" };
 
@@ -38,7 +38,7 @@ export default async function CustomerDetailPage({
 }: {
   params: Promise<{ key: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission("customers:read");
 
   const [{ key }, settings] = await Promise.all([params, getSettings()]);
 

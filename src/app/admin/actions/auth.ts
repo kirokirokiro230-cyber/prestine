@@ -1,5 +1,6 @@
 "use server";
 
+import { timingSafeEqual } from "node:crypto";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { recordAudit } from "@/server/audit";
@@ -13,11 +14,7 @@ import {
   recordLogin,
   verifyPassword,
 } from "@/server/auth";
-import {
-  clearFailedLogins,
-  loginLockout,
-  recordFailedLogin,
-} from "@/server/login-attempts";
+import { clearFailedLogins, reserveAttempt } from "@/server/login-attempts";
 import { endSession, startSession } from "@/server/session";
 
 /**
@@ -61,7 +58,14 @@ export async function signIn(
   // latency is already dominated by the deliberate cost of scrypt.
   // Explicit arrow, never `keys.map(loginLockout)`: map would pass the array index
   // as the second argument. See the note on `loginLockout`.
-  const lockouts = await Promise.all(keys.map((key) => loginLockout(key)));
+  /*
+   * Check and record in one step, BEFORE the password is looked at. The old order (read the
+   * count, verify the password, record a failure afterwards) let a burst of parallel guesses
+   * all read the same low count, so the five-attempt limit applied to each wave rather than
+   * to the account. Taking the attempt first means the Nth concurrent guess sees the N-1
+   * before it. A correct password gives the attempt back below.
+   */
+  const lockouts = await Promise.all(keys.map((key) => reserveAttempt(key)));
   const locked = lockouts.find((lockout) => lockout.locked);
   if (locked) return { error: lockoutMessage(locked) };
 
@@ -74,7 +78,7 @@ export async function signIn(
     : await verifyPassword(password, "0".repeat(128), "00");
 
   if (!admin || !valid || admin.disabled) {
-    await Promise.all(keys.map(recordFailedLogin));
+    // Already counted by `reserveAttempt` above.
     await recordAudit({
       actorId: null,
       actorEmail: email || "unknown",
@@ -126,6 +130,34 @@ export async function createFirstAdmin(
 ): Promise<AuthFormState> {
   if (!(await needsFirstAdmin())) {
     return { error: "Setup has already been completed. Sign in instead." };
+  }
+
+  /*
+   * Whoever reaches this page first on an empty database becomes the owner, and the page is
+   * public by design (nobody can sign in yet). So on a fresh deployment the first visitor to
+   * find the URL, not necessarily the shop's owner, would take the account. A setup token
+   * from the environment closes that: only someone who can read the deployment's settings
+   * can finish setup. In production the token is mandatory; without one this refuses and
+   * says how to create the owner another way.
+   */
+  const setupToken = process.env.ADMIN_SETUP_TOKEN?.trim();
+  if (!setupToken && process.env.NODE_ENV === "production") {
+    return {
+      error:
+        "First-run setup is switched off until ADMIN_SETUP_TOKEN is set in the environment. " +
+        "Set it and redeploy, or create the owner with `npm run admin`.",
+    };
+  }
+
+  // Guessing a token is bounded like any other secret.
+  const limited = await reserveAttempt(`setup:ip:${await clientKey()}`);
+  if (limited.locked) return { error: lockoutMessage(limited) };
+
+  if (setupToken) {
+    const given = Buffer.from(String(formData.get("setupToken") ?? "").trim());
+    const wanted = Buffer.from(setupToken);
+    const matches = given.length === wanted.length && timingSafeEqual(given, wanted);
+    if (!matches) return { fieldErrors: { setupToken: "That setup token is not correct." } };
   }
 
   const name = String(formData.get("name") ?? "").trim();

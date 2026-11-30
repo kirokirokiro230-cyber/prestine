@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowSquareOut, Package, Star } from "@phosphor-icons/react";
-import { lookupOrders } from "@/app/actions/orders";
+import { lookupMyOrders, lookupOrders } from "@/app/actions/orders";
 import { pendingReviews } from "@/app/actions/reviews";
 import { CancelOrder } from "@/components/account/cancel-order";
 import { OrderLines } from "@/components/account/order-lines";
@@ -83,9 +83,21 @@ export function OrderHistory({
     // changes synchronously inside the effect body and trigger a cascading render.
     const load = refs.length === 0 ? Promise.resolve([]) : lookupOrders(refs);
 
-    Promise.all([load, pendingReviews()])
-      .then(([found, pending]) => {
+    /*
+     * Two sources, merged. The references this browser kept (which cover an order placed
+     * before signing in), and the signed-in account's own orders, which are what make the
+     * history the same on every device. Without the second, a customer on a new phone, or
+     * one who had cleared their browser data, saw "No orders yet" for orders they had paid
+     * for. The account list is empty for a visitor who is not signed in.
+     */
+    Promise.all([load, lookupMyOrders().catch((): Order[] => []), pendingReviews()])
+      .then(([local, mine, pending]) => {
         if (!active) return;
+
+        const byId = new Map<string, Order>();
+        for (const order of [...local, ...mine]) byId.set(order.id, order);
+        const found = [...byId.values()].sort((a, b) => b.placedAt.localeCompare(a.placedAt));
+
         setOrders(found);
         setReviewable(new Map(pending.map((item) => [item.productSlug, item])));
         setState("done");

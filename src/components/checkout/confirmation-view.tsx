@@ -45,6 +45,24 @@ interface ConfirmationSettings {
   currency: string;
   locale: string;
   email: string;
+  deliveryDaysMin: number;
+  deliveryDaysMax: number;
+}
+
+/**
+ * How recently an order must have been placed for this page to empty the bag.
+ *
+ * The page is a normal URL that gets revisited: from the back button, a bookmark, the
+ * "Complete payment" link in order history. It used to empty the bag every time it loaded a
+ * paid order, so a shopper who had since started a NEW bag lost it by looking at an old
+ * receipt. An order placed in the last couple of hours is the one this visit is the result
+ * of; anything older is a receipt being read.
+ */
+const CLEAR_BAG_WITHIN_MS = 2 * 60 * 60 * 1000;
+
+function justPlaced(order: Order | null | undefined): boolean {
+  if (!order) return false;
+  return Date.now() - new Date(order.placedAt).getTime() < CLEAR_BAG_WITHIN_MS;
 }
 
 /**
@@ -178,7 +196,7 @@ export function ConfirmationView({
         const settled =
           found?.paymentStatus === "paid" || found?.paymentMethod === "cod";
 
-        if (settled && !clearedRef.current) {
+        if (settled && justPlaced(found) && !clearedRef.current) {
           clearedRef.current = true;
           clearCart();
         }
@@ -239,7 +257,7 @@ export function ConfirmationView({
         .then((updated) => {
           if (!active || !updated) return;
           setOrder(updated);
-          if (updated.paymentStatus === "paid" && !clearedRef.current) {
+          if (updated.paymentStatus === "paid" && justPlaced(updated) && !clearedRef.current) {
             clearedRef.current = true;
             clearCart();
           }
@@ -446,7 +464,9 @@ export function ConfirmationView({
             <dt className="text-2xs uppercase tracking-[0.12em] text-content-muted">
               Estimated delivery
             </dt>
-            <dd className="mt-1 text-content">{deliveryWindow(3, 5)}</dd>
+            <dd className="mt-1 text-content">
+              {deliveryWindow(settings.deliveryDaysMin, settings.deliveryDaysMax)}
+            </dd>
           </div>
         </dl>
       </div>

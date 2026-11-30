@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Panel } from "@/components/admin/primitives";
 import { formatDate } from "@/lib/format";
 import { listAudit } from "@/server/audit";
-import { requireAdmin } from "@/server/session";
+import { requirePermission } from "@/server/session";
 
 export const metadata: Metadata = { title: "Activity log" };
 
@@ -22,7 +22,7 @@ export default async function ActivityPage({
 }: {
   searchParams: Promise<{ entity?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission("audit:read");
 
   const [{ entity }, audit] = await Promise.all([searchParams, listAudit(200)]);
 

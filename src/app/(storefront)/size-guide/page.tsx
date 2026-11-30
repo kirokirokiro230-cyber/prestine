@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ContentPage, Prose } from "@/components/layout/content-page";
 import { SizeGuideContent } from "@/components/product/size-guide-content";
 import { ButtonLink } from "@/components/ui/button";
-import { site } from "@/lib/config";
+import { storeSettings } from "@/lib/catalog";
 
 export const metadata: Metadata = {
   title: "Size guide",
@@ -11,7 +11,11 @@ export const metadata: Metadata = {
   alternates: { canonical: "/size-guide" },
 };
 
-export default function SizeGuidePage() {
+export default async function SizeGuidePage() {
+  // The store's own address from Settings. This used to read the static template value in
+  // `src/lib/config.ts` (clientcare@prestine.example.com), a mailbox that does not exist.
+  const settings = await storeSettings();
+
   return (
     <ContentPage
       eyebrow="Fit"
@@ -62,7 +66,7 @@ export default function SizeGuidePage() {
             <ButtonLink href="/contact" size="md">
               Ask client care
             </ButtonLink>
-            <ButtonLink href={`mailto:${site.email}`} variant="outline" size="md">
+            <ButtonLink href={`mailto:${settings.email}`} variant="outline" size="md">
               Email us directly
             </ButtonLink>
           </div>

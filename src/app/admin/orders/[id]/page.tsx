@@ -259,6 +259,7 @@ export default async function OrderDetailPage({
             refunds={refundViews}
             available={refundsAvailable}
             canWrite={can(admin, "orders:write")}
+            canIssue={can(admin, "refunds:write")}
             canRefund={canRefundOnline}
             cancelled={order.status === "cancelled"}
             refundKey={randomUUID()}

@@ -4,24 +4,45 @@ import { useEffect, useRef, useState } from "react";
 import { usePrefersReducedMotion } from "./use-store";
 
 /**
+ * How many overlays currently want the page locked, and what the page looked like before the
+ * first of them. Shared across every `useScrollLock`, because two overlays can be open at
+ * once (the bag drawer, then the review prompt that opens a moment later).
+ */
+let scrollLocks = 0;
+let beforeLock: { overflow: string; paddingRight: string } | null = null;
+
+/**
  * Lock body scroll while an overlay is open, compensating for the scrollbar so
  * the page behind does not shift horizontally.
+ *
+ * Counted rather than save-and-restore per overlay. Each overlay used to remember the
+ * styles it found and put them back on close, which is wrong as soon as two overlap: the
+ * second one "remembers" the first one's lock, so closing the first and then the second
+ * restored `overflow: hidden` for good and the page could no longer scroll. Now only the
+ * first lock records the original styles, and only the last unlock restores them.
  */
 export function useScrollLock(active: boolean): void {
   useEffect(() => {
     if (!active) return;
 
     const { body, documentElement } = document;
-    const previousOverflow = body.style.overflow;
-    const previousPadding = body.style.paddingRight;
-    const scrollbarWidth = window.innerWidth - documentElement.clientWidth;
 
-    body.style.overflow = "hidden";
-    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+    if (scrollLocks === 0) {
+      beforeLock = { overflow: body.style.overflow, paddingRight: body.style.paddingRight };
+
+      const scrollbarWidth = window.innerWidth - documentElement.clientWidth;
+      body.style.overflow = "hidden";
+      if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+    scrollLocks += 1;
 
     return () => {
-      body.style.overflow = previousOverflow;
-      body.style.paddingRight = previousPadding;
+      scrollLocks -= 1;
+      if (scrollLocks === 0 && beforeLock) {
+        body.style.overflow = beforeLock.overflow;
+        body.style.paddingRight = beforeLock.paddingRight;
+        beforeLock = null;
+      }
     };
   }, [active]);
 }

@@ -880,7 +880,17 @@ export type Permission =
   | "orders:write"
   | "discounts:write"
   | "settings:write"
-  | "staff:write";
+  | "staff:write"
+  /** Issue a refund through Cashfree. */
+  | "refunds:write"
+  /** Send a free-form email to an arbitrary address. */
+  | "email:send"
+  /** Revenue and performance reports. */
+  | "reports:read"
+  /** The customer list and customer detail pages. */
+  | "customers:read"
+  /** The audit log. */
+  | "audit:read";
 
 export type AuditAction =
   | "create"

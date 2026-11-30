@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { WarningCircle } from "@phosphor-icons/react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { site } from "@/lib/config";
 
 /**
  * Route-level error boundary.
@@ -47,10 +47,10 @@ export default function ErrorBoundary({
           </p>
         ) : null}
         <p className="mt-3 text-xs text-content-muted">
-          Your bag is safe — nothing has been lost. Reach client care at{" "}
-          <a href={`mailto:${site.email}`} className="link-underline">
-            {site.email}
-          </a>
+          Your bag is safe — nothing has been lost. Reach client care from the{" "}
+          <Link href="/contact" className="link-underline">
+            contact page
+          </Link>
           .
         </p>
       </div>

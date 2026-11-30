@@ -1,0 +1,62 @@
+name: CI
+
+# Runs on every push and pull request. Everything here also runs locally with `npm run check`.
+# The point is that a type error, a failing test or a vulnerable dependency is found before
+# it is deployed, rather than after.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      # No database variables here on purpose: the tests that need a real database skip
+      # themselves when they are absent. Giving them placeholders would make those tests
+      # run, and fail, against an address that does not exist.
+      - name: Unit tests
+        run: npm run test
+
+      # The build only needs the variables to exist, not to work: every page is rendered on
+      # request, so nothing is fetched while building.
+      - name: Build
+        run: npm run build
+        env:
+          SUPABASE_URL: https://ci.invalid
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder
+          NEXT_TELEMETRY_DISABLED: "1"
+
+      - name: Client bundle budget
+        run: npm run check:bundle
+
+      # Fails the build on a known high or critical vulnerability in what actually ships.
+      # Development-only tooling is excluded: it never reaches a customer.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high

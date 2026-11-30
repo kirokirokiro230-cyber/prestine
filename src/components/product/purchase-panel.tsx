@@ -132,8 +132,17 @@ export function PurchasePanel({
     const params = new URLSearchParams(searchParams.toString());
     if (params.get("color") === color.id) return;
     params.set("color", color.id);
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }, [color.id, pathname, router, searchParams]);
+
+    /*
+     * `history.replaceState`, not `router.replace`. The product page is rendered per request,
+     * so a router navigation re-ran the whole page on the server (the product, related items,
+     * reviews, looks and size guide) just to change a query string the page already knows,
+     * on every product view and every colour swatch. Next integrates `replaceState` with
+     * `useSearchParams`, so the URL stays shareable and the hooks stay in step, with no
+     * server round trip.
+     */
+    window.history.replaceState(window.history.state, "", `${pathname}?${params.toString()}`);
+  }, [color.id, pathname, searchParams]);
 
   // Reset quantity when the variant changes, so a count chosen for one size does not
   // carry over to another.

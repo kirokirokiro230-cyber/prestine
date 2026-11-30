@@ -2,11 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { normalisePhone } from "@/lib/phone";
 import type { OtpPurpose, PhoneVerification } from "@/lib/types";
 import { hashPassword, verifyPassword } from "./auth";
-import {
-  clearFailedLogins,
-  loginLockout,
-  recordFailedLogin,
-} from "./login-attempts";
+import { clearFailedLogins, reserveAttempt } from "./login-attempts";
 import { getSettings } from "./repositories/settings";
 import { sendSms, type SmsResult } from "./sms";
 import { callRpc, db, insertInto, unwrap } from "./supabase";
@@ -200,7 +196,14 @@ export async function issueCode(input: {
 
   /* ---- Too often? ------------------------------------------------ */
 
-  const lockout = await loginLockout(quotaKey(phone));
+  /*
+   * Reserved, not just read. This used to read the count here and record it after the SMS
+   * was sent, so a burst of parallel requests all passed the same check and each sent a
+   * message this shop pays for. `reserveAttempt` checks and records in one step, so the
+   * sixth concurrent request sees the five before it. A send that then fails still counts,
+   * which is the cheaper way to be wrong.
+   */
+  const lockout = await reserveAttempt(quotaKey(phone));
   if (lockout.locked) {
     const minutes = Math.max(1, Math.ceil(lockout.secondsRemaining / 60));
     return {
@@ -215,7 +218,7 @@ export async function issueCode(input: {
    * shopper's own number.
    */
   if (input.ip) {
-    const byIp = await loginLockout(ipQuotaKey(input.ip));
+    const byIp = await reserveAttempt(ipQuotaKey(input.ip));
     if (byIp.locked) {
       const minutes = Math.max(1, Math.ceil(byIp.secondsRemaining / 60));
       return {
@@ -318,10 +321,6 @@ export async function issueCode(input: {
       pending_email: verification.pendingEmail ?? null,
     }).overrideTypes<unknown, { merge: false }>(),
   );
-
-  // Counted after the record is written, so a failed write does not consume quota.
-  await recordFailedLogin(quotaKey(phone));
-  if (input.ip) await recordFailedLogin(ipQuotaKey(input.ip));
 
   /*
    * 2Factor already sent its message above, before the row existed — see the comment
@@ -431,57 +430,6 @@ export async function verifyCode(
     return invalid;
   }
 
-  if (verification.provider === "2factor") {
-    /*
-     * 2Factor owns the code, its expiry and its attempt cap. This row's `attempts`
-     * stays 0 and is not consulted — an expired or exhausted session comes back as
-     * `wrong-code`, the same as a plain mistype, because from the form's side both
-     * mean "that code no longer works, ask for another". `providerRef` is mandatory
-     * here: it is the session id from the AUTOGEN call this verification was issued
-     * with, and a row of this provider always has one (see `issueCode`).
-     */
-    /*
-     * Our own attempt cap, in front of the provider's. The comment above says 2Factor
-     * tracks its own cap, and it may — but that is a setting on someone else's
-     * account that nothing here can observe, and the whole safety argument at the top
-     * of this file ("three factors of the same product") needs the five-guess limit to
-     * be real. If the provider's were looser or absent, six digits would be one
-     * secret in a million with unlimited guesses for ten minutes. Counting here makes
-     * the limit true regardless of what the provider does.
-     */
-    if (verification.attempts >= MAX_ATTEMPTS) {
-      await discardVerification(verification.id);
-      return { ok: false, error: "Too many incorrect attempts. Request a new code." };
-    }
-
-    const check = verification.providerRef
-      ? await checkTwoFactorOtp(verification.providerRef, code)
-      : { ok: false as const, reason: "provider-error" as const };
-
-    if (!check.ok) {
-      // A provider fault is not the shopper's mistake, so it does not spend an attempt.
-      if (check.reason !== "provider-error") {
-        const remaining = await countAttempt(verification.id);
-        if (remaining <= 0) {
-          await discardVerification(verification.id);
-          return { ok: false, error: "Too many incorrect attempts. Request a new code." };
-        }
-      }
-
-      return {
-        ok: false,
-        error:
-          check.reason === "provider-error"
-            ? "We could not check that code just now. Please try again."
-            : invalid.error,
-      };
-    }
-
-    await discardVerification(verification.id);
-    await clearFailedLogins(quotaKey(phone));
-    return { ok: true, verification };
-  }
-
   if (verification.provider === "twilio-verify") {
     /*
      * This store no longer sends codes through Twilio Verify — see `issueCode`, which
@@ -495,12 +443,63 @@ export async function verifyCode(
     return invalid;
   }
 
-  if (verification.attempts >= MAX_ATTEMPTS) {
+  /*
+   * Take a guess BEFORE looking at the code, not after.
+   *
+   * The attempt used to be counted only once a wrong answer had been established, and the
+   * wrong answer takes a deliberately slow hash to establish. A burst of parallel guesses
+   * therefore all read "no attempts so far" while the first was still hashing, and every
+   * one of them got a verdict. That turns "five guesses per code" into "as many as fit in
+   * a burst", and for a password reset that ends in a new password and a signed-in session.
+   *
+   * `increment_verification_attempts` is a single UPDATE, so concurrent callers take turns
+   * and each gets a distinct number back. Only the first `MAX_ATTEMPTS` of them are allowed
+   * to be told whether their guess was right; the rest are refused without being checked.
+   * A null means the row is already gone (used up, or consumed by a parallel request).
+   */
+  const guess = await countAttempt(verification.id);
+
+  if (guess === null || guess > MAX_ATTEMPTS) {
     await discardVerification(verification.id);
-    return {
-      ok: false,
-      error: "Too many incorrect attempts. Request a new code.",
-    };
+    return { ok: false, error: "Too many incorrect attempts. Request a new code." };
+  }
+
+  const remaining = MAX_ATTEMPTS - guess;
+
+  if (verification.provider === "2factor") {
+    /*
+     * 2Factor owns the code, its expiry and its own attempt cap. The cap above is ours, in
+     * front of theirs: it is a setting on someone else's account that nothing here can
+     * observe, and the safety argument at the top of this file needs five guesses to be a
+     * real limit whatever the provider does. An expired or exhausted session comes back as
+     * `wrong-code`, the same as a plain mistype, because from the form's side both mean
+     * "that code no longer works, ask for another". `providerRef` is the session id from the
+     * AUTOGEN call this verification was issued with, and a row of this provider always has
+     * one (see `issueCode`).
+     */
+    const check = verification.providerRef
+      ? await checkTwoFactorOtp(verification.providerRef, code)
+      : { ok: false as const, reason: "provider-error" as const };
+
+    if (!check.ok) {
+      // A provider fault is not the shopper's mistake, but the guess was reserved before it
+      // was known to be one, so it is spent. Five tries is the cost of closing the race.
+      if (check.reason === "provider-error") {
+        return {
+          ok: false,
+          error: "We could not check that code just now. Please try again.",
+        };
+      }
+
+      if (remaining <= 0) {
+        await discardVerification(verification.id);
+        return { ok: false, error: "Too many incorrect attempts. Request a new code." };
+      }
+
+      return invalid;
+    }
+
+    return consumeVerification(verification, phone, invalid);
   }
 
   const correct = await verifyPassword(
@@ -510,7 +509,8 @@ export async function verifyCode(
   );
 
   if (!correct) {
-    const remaining = await countAttempt(verification.id);
+    if (remaining <= 0) await discardVerification(verification.id);
+
     return {
       ok: false,
       error:
@@ -520,11 +520,31 @@ export async function verifyCode(
     };
   }
 
-  /*
-   * Consumed. Deleted before the caller acts on it, so two concurrent submissions of the
-   * same code cannot both proceed to create an account or reset a password.
-   */
-  await discardVerification(verification.id);
+  return consumeVerification(verification, phone, invalid);
+}
+
+/**
+ * Spend a correct code, exactly once.
+ *
+ * The delete is the gate. It reports what it removed, and only the request that actually
+ * removed the row goes on to create the account or reset the password. Two requests
+ * carrying the same correct code at the same moment both pass the hash check, and without
+ * this both would proceed; the comment this replaced claimed they could not.
+ */
+async function consumeVerification(
+  verification: PhoneVerification,
+  phone: string,
+  refused: VerifyResult,
+): Promise<VerifyResult> {
+  const { data, error } = await db()
+    .from("phone_verifications")
+    .delete()
+    .eq("id", verification.id)
+    .select("id")
+    .overrideTypes<Array<{ id: string }>, { merge: false }>();
+
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0) return refused;
 
   /*
    * Clear the issuing quota. Someone who has just proved they hold the number is not the
@@ -560,21 +580,20 @@ async function liveVerification(
 }
 
 /**
- * Record a wrong guess. Returns how many are left.
+ * Take one guess against a code, and return which guess it was (1 for the first).
+ * Returns null if the code no longer exists.
  *
- * `attempts = attempts + 1` is issued as a single atomic UPDATE rather than
- * read-then-write, so two simultaneous guesses cannot both read `attempts`
- * as four and both write five — the increment happens inside Postgres's own
- * row lock, which is what `mutateStore`'s serialised queue used to
- * guarantee for the JSON document as a whole.
+ * `attempts = attempts + 1` is one atomic UPDATE rather than read-then-write, so
+ * simultaneous guesses cannot both read `attempts` as four. Each gets a distinct number
+ * back from Postgres's own row lock, and `verifyCode` only lets the first
+ * `MAX_ATTEMPTS` of them be checked. The number can run past the limit when a burst
+ * arrives; that is expected and harmless, because the row is discarded as soon as it does.
  */
-async function countAttempt(id: string): Promise<number> {
+async function countAttempt(id: string): Promise<number | null> {
   const { data, error } = await callRpc(db(), "increment_verification_attempts", { p_id: id });
   if (error) throw new Error(error.message);
-  const attempts = data ?? MAX_ATTEMPTS;
-  return Math.max(0, MAX_ATTEMPTS - attempts);
+  return data ?? null;
 }
-
 async function discardVerification(id: string): Promise<void> {
   const { error } = await db().from("phone_verifications").delete().eq("id", id);
   if (error) throw new Error(error.message);

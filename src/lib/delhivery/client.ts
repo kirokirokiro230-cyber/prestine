@@ -16,6 +16,30 @@ const BASE_URLS: Record<DelhiveryEnvironment, string> = {
   production: 'https://track.delhivery.com',
 };
 
+/**
+ * Request timeouts.
+ *
+ * None of these calls had one, so a connection Delhivery accepted and then never answered
+ * held the tracking sweep, an admin click or a manifest until the hosting platform killed
+ * the whole function. Kept under the 26 seconds a Netlify function may run, so a slow
+ * courier is reported by us rather than by the platform cutting the request off.
+ *
+ * A timeout on a WRITE does not mean nothing happened: Delhivery may have created the
+ * shipment and the reply been lost. It surfaces as code `TIMEOUT`, which the manifest
+ * service reports as "check Delhivery before retrying" rather than "try again".
+ */
+const READ_TIMEOUT_MS = 10_000;
+const WRITE_TIMEOUT_MS = 15_000;
+const MANIFEST_TIMEOUT_MS = 20_000;
+
+function isTimeout(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { name?: string }).name === 'TimeoutError'
+  );
+}
+
 export class DelhiveryClient {
   private readonly config: Required<DelhiveryConfig>;
   private readonly baseUrl: string;
@@ -88,6 +112,7 @@ export class DelhiveryClient {
       const response = await fetch(url.toString(), {
         method: 'GET',
         headers: this.authHeaders({ 'Content-Type': 'application/json' }),
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
       });
 
       const data = await response.json();
@@ -107,6 +132,9 @@ export class DelhiveryClient {
 
       return data as T;
     } catch (error) {
+      if (isTimeout(error)) {
+        throw this.createError('Delhivery did not respond in time.', 'TIMEOUT', error);
+      }
       if (error instanceof Error && 'code' in error) {
         throw error; // Already a DelhiveryError
       }
@@ -133,6 +161,7 @@ export class DelhiveryClient {
         method: 'POST',
         headers: this.authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
       });
 
       const data = await response.json();
@@ -152,6 +181,9 @@ export class DelhiveryClient {
 
       return data as T;
     } catch (error) {
+      if (isTimeout(error)) {
+        throw this.createError('Delhivery did not respond in time.', 'TIMEOUT', error);
+      }
       if (error instanceof Error && 'code' in error) {
         throw error; // Already a DelhiveryError
       }
@@ -185,6 +217,7 @@ export class DelhiveryClient {
           'Content-Type': 'application/x-www-form-urlencoded',
         }),
         body: formData.toString(),
+        signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS),
       });
 
       // Read as text first. Delhivery answers auth failures with an HTML login
@@ -221,6 +254,9 @@ export class DelhiveryClient {
 
       return data as T;
     } catch (error) {
+      if (isTimeout(error)) {
+        throw this.createError('Delhivery did not respond in time.', 'TIMEOUT', error);
+      }
       if (error instanceof Error && 'code' in error) {
         throw error; // Already a DelhiveryError
       }

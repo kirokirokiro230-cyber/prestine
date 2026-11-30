@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SigninForm } from "@/components/account/signin-form";
+import { safeInternalPath } from "@/lib/safe-redirect";
 import { currentCustomer } from "@/server/customer-session";
 
 export const metadata: Metadata = {
@@ -15,7 +16,9 @@ export default async function SigninPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const { next } = await searchParams;
-  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/account";
+  // `safeInternalPath`, not a `startsWith("/")` test: `/\evil.example` passes that and
+  // browsers read it as `//evil.example`, so a signed-in visitor could be bounced off-site.
+  const safeNext = safeInternalPath(next, "/account");
 
   if (await currentCustomer()) redirect(safeNext);
 

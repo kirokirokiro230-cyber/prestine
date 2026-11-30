@@ -1,4 +1,12 @@
 import { createJsonStore, createStringStore } from "./browser-store";
+import {
+  isAddresses,
+  isCartLines,
+  isOrderRefs,
+  isStringList,
+  isTimestamp,
+  isWishlistEntries,
+} from "./store-guards";
 import type { Address, CartLine, OrderRef, WishlistEntry } from "./types";
 
 /**
@@ -8,21 +16,27 @@ import type { Address, CartLine, OrderRef, WishlistEntry } from "./types";
  * someone's bag — bump the suffix and old data is simply ignored.
  */
 
-export const cartStore = createJsonStore<CartLine[]>("prestine:cart:v1", []);
+export const cartStore = createJsonStore<CartLine[]>("prestine:cart:v1", [], isCartLines);
 
-export const wishlistStore = createJsonStore<WishlistEntry[]>("prestine:wishlist:v1", []);
+export const wishlistStore = createJsonStore<WishlistEntry[]>(
+  "prestine:wishlist:v1",
+  [],
+  isWishlistEntries,
+);
 
 export const recentlyViewedStore = createJsonStore<string[]>(
   "prestine:recently-viewed:v1",
   [],
+  isStringList,
 );
 
 export const recentSearchesStore = createJsonStore<string[]>(
   "prestine:recent-searches:v1",
   [],
+  isStringList,
 );
 
-export const addressStore = createJsonStore<Address[]>("prestine:addresses:v1", []);
+export const addressStore = createJsonStore<Address[]>("prestine:addresses:v1", [], isAddresses);
 
 /**
  * Receipt stubs, not orders.
@@ -33,7 +47,7 @@ export const addressStore = createJsonStore<Address[]>("prestine:addresses:v1", 
  * the server on demand. Key bumped to v2 so any v1 payload of full orders written
  * by an earlier build is ignored rather than misread.
  */
-export const orderStore = createJsonStore<OrderRef[]>("prestine:orders:v2", []);
+export const orderStore = createJsonStore<OrderRef[]>("prestine:orders:v2", [], isOrderRefs);
 
 /**
  * When the post-delivery review prompt may next appear, as an epoch-millis timestamp.
@@ -46,6 +60,7 @@ export const orderStore = createJsonStore<OrderRef[]>("prestine:orders:v2", []);
 export const reviewPromptSnoozeStore = createJsonStore<number>(
   "prestine:review-snooze:v1",
   0,
+  isTimestamp,
 );
 
 export const THEME_STORAGE_KEY = "prestine:theme";

@@ -196,14 +196,21 @@ export async function dispatchContactEmail(input: {
     idempotencyKey: `prestine:contact:${input.requestId}`,
   });
 
+  /*
+   * Not linked to an order. `email_log.order_id` is a foreign key to `orders`, and this
+   * reference is whatever the visitor typed into a public form, so an unknown one made the
+   * log write fail AFTER the message had been sent. The shopper then saw an error and sent
+   * it again. The reference is already in the body of the email itself.
+   *
+   * And the log write cannot fail the enquiry either way: the message has gone.
+   */
   await recordEmail({
     to: settings.email,
     subject: message.subject,
     templateKey: null,
-    orderId: input.orderRef,
     status: result.status,
     error: result.status === "failed" ? result.error : undefined,
-  });
+  }).catch((error) => console.error("[email] could not log the contact enquiry:", error));
 
   return {
     // Unlike the authenticated admin composer, a public form must not claim the enquiry
@@ -219,6 +226,9 @@ export async function dispatchContactEmail(input: {
   };
 }
 
+/** Most review requests one sweep sends. See `dispatchDueReviewRequests`. */
+const MAX_REVIEW_REQUESTS_PER_SWEEP = 25;
+
 /**
  * Send every review request that has come due.
  *
@@ -229,6 +239,11 @@ export async function dispatchContactEmail(input: {
  *
  * Returns the count so the caller can report it — a sweep that did nothing and a sweep
  * that sent forty look identical otherwise.
+ *
+ * At most `MAX_REVIEW_REQUESTS_PER_SWEEP` per call. The sends are sequential and each can
+ * take seconds, so an unbounded backlog (a long gap since the last sweep, or a first run on
+ * an old shop) would outlast the function and be killed part-way through. The rest are
+ * still due, and the next sweep picks them up.
  */
 export async function dispatchDueReviewRequests(): Promise<{
   sent: number;
@@ -243,9 +258,11 @@ export async function dispatchDueReviewRequests(): Promise<{
   const due = await dueReviewRequests();
   let sent = 0;
 
-  for (const order of due) {
+  for (const order of due.slice(0, MAX_REVIEW_REQUESTS_PER_SWEEP)) {
     // Claim it first. See the note on `markReviewRequested` for why this order matters.
-    await markReviewRequested(order.id);
+    // False means another sweep got there first, so this one must not send it as well.
+    if (!(await markReviewRequested(order.id))) continue;
+
     await dispatchOrderEmail(order, "review-request");
     sent += 1;
   }

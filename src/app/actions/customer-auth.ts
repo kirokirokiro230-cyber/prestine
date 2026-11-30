@@ -14,11 +14,7 @@ import {
   endCustomerSession,
   startCustomerSession,
 } from "@/server/customer-session";
-import {
-  clearFailedLogins,
-  loginLockout,
-  recordFailedLogin,
-} from "@/server/login-attempts";
+import { clearFailedLogins, reserveAttempt } from "@/server/login-attempts";
 import { lockoutMessage } from "@/lib/login-throttle";
 import { clientIp } from "@/server/client-ip";
 import { issueCode, verifyCode } from "@/server/otp";
@@ -185,7 +181,10 @@ export async function signIn(
 
   // Explicit arrow, never `keys.map(loginLockout)`: map would pass the array index
   // as the second argument. See the note on `loginLockout`.
-  const lockouts = await Promise.all(keys.map((key) => loginLockout(key)));
+  // Check and record in one step, before the password is looked at. See the same call in
+  // `src/app/admin/actions/auth.ts` for why a read-then-record limiter lets parallel
+  // guesses through. A correct password gives the attempt back below.
+  const lockouts = await Promise.all(keys.map((key) => reserveAttempt(key)));
   const locked = lockouts.find((lockout) => lockout.locked);
   if (locked) return { error: lockoutMessage(locked), phone };
 
@@ -198,7 +197,7 @@ export async function signIn(
     : await verifyPassword(password, "0".repeat(128), "00");
 
   if (!customer || !valid || customer.disabled) {
-    await Promise.all(keys.map(recordFailedLogin));
+    // Already counted by `reserveAttempt` above.
     return { error: "Those details are not correct.", phone };
   }
 

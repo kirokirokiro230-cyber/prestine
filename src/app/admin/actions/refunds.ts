@@ -47,7 +47,9 @@ export async function issueRefundAction(
   formData: FormData,
 ): Promise<RefundActionState> {
   try {
-    const admin = await requirePermission("orders:write");
+    // Moves money out of the shop's Cashfree account, so it is its own permission rather than
+    // part of `orders:write`, which every role holds. See `src/lib/permissions.ts`.
+    const admin = await requirePermission("refunds:write");
 
     const orderId = String(formData.get("orderId") ?? "").trim();
     const key = String(formData.get("key") ?? "").trim();

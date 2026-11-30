@@ -45,8 +45,18 @@ const inter = Inter({
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await storeSettings();
 
+  // The address is a free-text setting. A value that is not a valid URL made `new URL` throw
+  // here, which failed every page on the site at once. Falling back leaves the page working
+  // with relative social-card links until the setting is corrected.
+  let metadataBase: URL | undefined;
+  try {
+    metadataBase = new URL(settings.url);
+  } catch {
+    metadataBase = undefined;
+  }
+
   return {
-    metadataBase: new URL(settings.url),
+    metadataBase,
     title: {
       default: `${settings.name} — ${settings.tagline}`,
       template: `%s · ${settings.name}`,

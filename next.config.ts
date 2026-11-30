@@ -70,6 +70,10 @@ const BASE_HEADERS = [
 function contentSecurityPolicy(production: boolean): string {
   return [
     "frame-ancestors 'none'",
+    // No plugins, and no way to redirect every relative URL on a page to another origin by
+    // injecting a <base> tag. Neither is used by the site, so refusing them costs nothing.
+    "object-src 'none'",
+    "base-uri 'self'",
     `script-src 'self' 'unsafe-inline' ${production ? "" : "'unsafe-eval' "}https://sdk.cashfree.com`,
     // `sdk.cashfree.com` here too: the SDK script fetches its own sourcemap
     // (`cashfree.js.map`) via a request that `connect-src` governs, not `script-src`
@@ -111,6 +115,19 @@ const ADMIN_HEADERS = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    /**
+     * Uploads travel as a Server Action, and Next refuses an action body over 1 MB by
+     * default, so any product photo above that failed before reaching the code that
+     * checks size and type, with a generic error instead of the friendly one.
+     *
+     * 5 MB: the upload limit (`MAX_UPLOAD_BYTES`, 4 MB) plus the multipart envelope. It is
+     * kept under the 6 MB request-body ceiling of a Netlify function; raising either number
+     * past that would just move the failure to the platform. Larger files would need a
+     * direct-to-storage upload.
+     */
+    serverActions: { bodySizeLimit: "5mb" },
+  },
   /**
    * Publish the bucket hostname to the client bundle.
    *

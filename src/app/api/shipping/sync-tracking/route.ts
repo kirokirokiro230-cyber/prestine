@@ -81,9 +81,12 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const result = await syncTracking({
-      limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 500) : undefined,
+      // Whole numbers only: both go to integer parameters in Postgres, which refuses 2.5.
+      limit: Number.isFinite(limit) && limit >= 1 ? Math.min(Math.trunc(limit), 500) : undefined,
       staleMinutes:
-        Number.isFinite(staleMinutes) && staleMinutes >= 0 ? staleMinutes : undefined,
+        Number.isFinite(staleMinutes) && staleMinutes >= 0
+          ? Math.min(Math.trunc(staleMinutes), 1440)
+          : undefined,
     });
 
     /*

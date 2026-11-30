@@ -176,8 +176,9 @@ far enough to probe the rest.
 
 Set `ADMIN_IP_ALLOWLIST` to switch on the network lock. It returns 404 rather than 403
 deliberately: a 403 confirms there is an admin panel at that path worth attacking. It
-trusts `x-forwarded-for`, which Vercel sets reliably — if you self-host behind nginx or
-Caddy, configure the proxy to set it or the check is decoration.
+reads the client address from `x-forwarded-for`, which is only trustworthy behind a proxy that
+overwrites it. Netlify does, but the rate limiters use Netlify's own `x-nf-client-connection-ip`
+header instead (`src/server/client-ip.ts`), which a client cannot send.
 
 Also in place: `sameSite: "strict"` on the session cookie, which shuts down cross-site
 request forgery outright; `httpOnly`, so an XSS bug cannot read the session; HSTS,
@@ -185,17 +186,19 @@ request forgery outright; `httpOnly`, so an XSS bug cannot read the session; HST
 `X-Robots-Tag: noindex` in the response headers as well as the metadata; and
 `no-store` so a signed-out session cannot be recovered with the back button.
 
-Still missing, and worth knowing: login throttling is in-process only (5 attempts per
-15 minutes), which is weak on serverless where each instance keeps its own counter. A
-distributed limiter needs Redis or Upstash.
+Login throttling and the other abuse limits are stored in Postgres (`rate_limit_hits`,
+migrations 10 and 26), so every serverless instance shares one count. Each attempt is checked
+and recorded in a single database step, so a burst of parallel requests cannot get past a limit.
 
 ### Roles
 
 | Role | Can |
 |---|---|
-| Owner | Everything, including settings and staff |
-| Manager | Products, orders, discounts. Not settings or staff |
-| Staff | Orders and fulfilment only. Cannot change products or prices |
+| Owner | Everything, including settings, staff and the audit log |
+| Manager | Products, orders, discounts, refunds, custom email, reports and the customer list. Not settings, staff or the audit log |
+| Staff | Orders and fulfilment only. Cannot change products or prices, issue refunds, send custom email, or open reports, customers or the audit log |
+
+The matrix is one table in `src/lib/permissions.ts`, shared by the server checks and the sidebar.
 
 Permissions are checked on the server inside every action (`requirePermission`), not
 just used to hide sidebar links. The route guard in `src/proxy.ts` only checks that
@@ -216,10 +219,16 @@ you) and create a public Storage bucket matching `SUPABASE_STORAGE_BUCKET`. Then
 
 ```env
 SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_ANON_KEY=...
 SUPABASE_SERVICE_ROLE_KEY=...
 SUPABASE_STORAGE_BUCKET=...
 ```
+
+`.env.example` lists every variable the app reads, with what each is for. The anon key
+(`NEXT_PUBLIC_SUPABASE_ANON_KEY`) is not used by the app at all; it exists only so
+`npm run check:db-exposure` can test what a stranger holding it could read.
+
+Production runs on **Netlify**. Continuous integration (`.github/workflows/ci.yml`) runs the type
+check, lint, tests, build and a dependency audit on every push.
 
 `SUPABASE_SERVICE_ROLE_KEY` is server-only and bypasses row-level security — never
 prefix it `NEXT_PUBLIC_` and never ship it to the browser. The service role is what
@@ -230,13 +239,11 @@ Supabase as an end user.
 | --- | --- |
 | Products, orders, customers, everything else | Supabase Postgres, via `src/server/repositories/` |
 | Images | Supabase Storage, served from its CDN |
-| Login rate limit | in-process counter (deliberately not a database table — see below) |
+| Rate limits | Postgres (`rate_limit_hits`), shared by every instance |
 | Maintenance flag | 10-second TTL cache over the `settings` row |
 
-Login throttling stays in-process rather than in Postgres on purpose: it is a soft
-speed bump documented as such, not a security boundary, and a database write per
-failed keystroke on the login form is worse than the alternative of eventually
-reaching for Redis/Upstash if real distributed limiting is ever needed.
+Rate limits used to be an in-process counter, which a serverless host resets on every cold
+start and never shares between instances, so they were removed in favour of the table above.
 
 ---
 
@@ -637,7 +644,7 @@ src/
 │   ├── cashfree.ts           # payment session creation, order fetch, webhook HMAC
 │   ├── storage.ts            # disk or Supabase Storage, chosen at runtime
 │   ├── uploads.ts            # sniffing, size cap, content-hash naming
-│   ├── login-attempts.ts     # rate limiting: in-process counter
+│   ├── login-attempts.ts     # rate limiting, stored in Postgres
 │   ├── auth.ts  session.ts   # scrypt hashing, signed sessions, permissions
 │   ├── audit.ts  metrics.ts  # activity trail, dashboard aggregation
 ├── components/

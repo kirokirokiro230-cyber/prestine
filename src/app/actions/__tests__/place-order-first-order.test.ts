@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   claimFirstOrder: vi.fn(),
   releaseFirstOrder: vi.fn(),
   checkPincode: vi.fn(),
+  listCodOrdersForLimits: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({
@@ -39,6 +40,7 @@ vi.mock("@/server/repositories/products", () => ({ listActiveProducts: mocks.lis
 vi.mock("@/server/repositories/orders", () => ({
   getOrder: mocks.getOrder,
   createOrder: mocks.createOrder,
+  listCodOrdersForLimits: mocks.listCodOrdersForLimits,
   setOrderPaymentAttempt: vi.fn(),
 }));
 vi.mock("@/server/cashfree", () => ({
@@ -126,6 +128,8 @@ beforeEach(() => {
   mocks.claimFirstOrder.mockResolvedValue({ kind: "available" });
   mocks.releaseFirstOrder.mockResolvedValue(undefined);
   mocks.checkPincode.mockResolvedValue({ configured: false });
+  // No cash-on-delivery orders on record, so the COD limit does not interfere with these.
+  mocks.listCodOrdersForLimits.mockResolvedValue([]);
 });
 
 const recorded = () => mocks.createOrder.mock.calls[0]?.[0];
@@ -167,18 +171,19 @@ describe("a customer eligible for the first-order discount", () => {
       ["c:cus_a", "e:ashak@gmail.com", "p:9000000001", "p:9876543210"],
       expect.stringMatching(/^PR-/),
       10_000,
+      // The signed-in customer, so a refusal can only ever name their own order.
+      "cus_a",
     );
   });
 
   it("is asked about with the same keys it is later claimed with", async () => {
     await placeOrder(input());
 
-    expect(mocks.firstOrderStatus).toHaveBeenCalledWith([
-      "c:cus_a",
-      "e:ashak@gmail.com",
-      "p:9000000001",
-      "p:9876543210",
-    ]);
+    expect(mocks.firstOrderStatus).toHaveBeenCalledWith(
+      ["c:cus_a", "e:ashak@gmail.com", "p:9000000001", "p:9876543210"],
+      undefined,
+      "cus_a",
+    );
   });
 
   it("also gets it on a cash-on-delivery order", async () => {

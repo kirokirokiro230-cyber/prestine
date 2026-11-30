@@ -78,6 +78,10 @@ const PRIVATE_TABLES = [
   "order_refunds",
   // Identity keys (email, phone) of everyone who used the first-order discount.
   "first_order_claims",
+  // Every promotion code, including private and one-off ones. Migration 24.
+  "promo_codes",
+  // Carries `customer_id` and `order_id`, half of the claim ticket for an order. Migration 24.
+  "submitted_reviews",
 ];
 
 console.log("— tables (anon SELECT) —");
@@ -101,6 +105,42 @@ for (const table of PRIVATE_TABLES) {
   // safe but is a single control — migration 15 removes the privilege as well.
   if (rows.length > 0) fail(table, `returned ${rows.length} row(s) with ${Object.keys(rows[0]).length} columns`);
   else ok(table, "no rows visible (RLS only — run migration 15 to also remove the privilege)");
+}
+
+/* ---- Columns that must never be readable on a table that is otherwise public -- */
+
+/*
+ * `products` is deliberately readable with the anon key (active rows only), so the table
+ * check above cannot cover it. What must stay private is certain COLUMNS: row policies
+ * filter rows, not columns, so before migration 24 `cost_price` came back with every
+ * product. Each column is requested on its own, because PostgREST refuses the whole query
+ * if any named column is not granted, and one request per column says which one leaked.
+ */
+const PRIVATE_COLUMNS = {
+  products: ["cost_price", "sku", "weight_grams"],
+};
+
+console.log("— columns (anon SELECT) —");
+for (const [table, columns] of Object.entries(PRIVATE_COLUMNS)) {
+  for (const column of columns) {
+    const response = await fetch(`${url}/rest/v1/${table}?select=${column}&limit=1`, { headers });
+    const label = `${table}.${column}`;
+
+    if (response.status !== 200) {
+      ok(label, `refused (${response.status})`);
+      continue;
+    }
+
+    let rows = [];
+    try {
+      rows = JSON.parse(await response.text());
+    } catch {
+      // Not JSON; treat as refused.
+    }
+
+    if (rows.length > 0) fail(label, "readable with the anon key — run migration 24");
+    else ok(label, "no rows visible, but the privilege is granted — run migration 24");
+  }
 }
 
 /* ---- Functions that must never be executable with the anon key ------------ */

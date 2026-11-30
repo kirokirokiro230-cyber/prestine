@@ -9,8 +9,13 @@
  * message. The server repeats every one of them and does not trust any of this.
  */
 
-/** Hard ceiling per file. Generous for photography, small enough to bound disk use. */
-export const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
+/**
+ * Hard ceiling per file. Generous for photography, and bounded by the host: uploads arrive
+ * in a Server Action request, and a Netlify function accepts at most 6 MB of request body,
+ * multipart envelope included. 4 MB leaves room for it. `serverActions.bodySizeLimit` in
+ * `next.config.ts` is set to match.
+ */
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 /**
  * What the file picker advertises, and what the server's byte sniffer will accept.

@@ -56,6 +56,9 @@ export default async function ConfirmationPage() {
           currency: settings.currency,
           locale: settings.locale,
           email: settings.email,
+          // The same range checkout promised, rather than a fixed 3 to 5.
+          deliveryDaysMin: settings.deliveryDaysMin,
+          deliveryDaysMax: settings.deliveryDaysMax,
         }}
       />
     </Suspense>

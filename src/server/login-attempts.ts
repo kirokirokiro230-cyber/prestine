@@ -123,6 +123,72 @@ export async function loginLockout(
 }
 
 /**
+ * Check a key AND record this attempt against it, as one step.
+ *
+ * ## Why this exists
+ *
+ * `loginLockout` followed by `recordFailedLogin` is a read and a later write. Requests that
+ * arrive together all read the same count before any of them writes, so a burst of
+ * parallel attempts all sail through a limit meant to allow five. Here the database
+ * serialises callers on the key, so the Nth concurrent request sees the N-1 before it.
+ *
+ * ## How to use it
+ *
+ * Call it BEFORE the work it protects, and refuse if the result is locked. On success call
+ * `clearFailedLogins`, so a legitimate user is not left one mistake from a lockout. That
+ * inverts the old "record only on failure" shape, which is what makes it atomic: a hit is
+ * taken up front and given back on success, rather than counted after the fact.
+ *
+ * The attempt is recorded even when the answer is "locked", so a client that keeps
+ * hammering keeps its lock alive, as the sliding window was designed to behave.
+ *
+ * Fails open like the rest of this module, and falls back to the old read-then-record
+ * behaviour on a database that has not had migration 26 yet, so deploying the code first
+ * weakens nothing it relied on.
+ */
+export async function reserveAttempt(
+  key: string,
+  options?: { maxAttempts?: number },
+): Promise<Lockout> {
+  const maxAttempts =
+    options && typeof options === "object" ? options.maxAttempts : undefined;
+
+  const id = key.toLowerCase();
+  const now = Date.now();
+
+  if (durable()) {
+    try {
+      const { data, error } = await callRpc(db(), "reserve_rate_limit_hit", {
+        p_key: id,
+        p_window_seconds: WINDOW_SECONDS,
+      });
+
+      if (error) {
+        // Migration 26 not applied: the function does not exist yet.
+        if (/could not find the function|does not exist|schema cache/i.test(error.message)) {
+          const before = await loginLockout(id, { maxAttempts });
+          await recordFailedLogin(id);
+          return before;
+        }
+        throw new Error(error.message);
+      }
+
+      const timestamps = (data ?? []).map((at) => new Date(at).getTime());
+      return lockoutFrom(timestamps, now, maxAttempts);
+    } catch (error) {
+      console.error("[rate-limit] could not reserve an attempt; allowing:", error);
+      return lockoutFrom([], now, maxAttempts);
+    }
+  }
+
+  const store = memoryStore();
+  const history = store.get(id) ?? [];
+  const before = lockoutFrom(history, now, maxAttempts);
+  store.set(id, [...history.filter((at) => now - at < WINDOW_MS), now]);
+  return before;
+}
+
+/**
  * Record one attempt against a key.
  *
  * Never throws. Callers record *before* calling a paid provider where the

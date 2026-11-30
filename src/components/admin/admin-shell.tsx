@@ -28,6 +28,7 @@ import { AdminNotifications } from "@/components/admin/notifications";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Drawer } from "@/components/ui/drawer";
 import { useResetOnChange } from "@/hooks/use-store";
+import { roleHas } from "@/lib/permissions";
 import type { AdminRole, Permission } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -64,7 +65,7 @@ export function AdminShell({
       heading: "Overview",
       entries: [
         { href: "/admin", label: "Dashboard", icon: SquaresFour },
-        { href: "/admin/reports", label: "Reports", icon: ChartLine },
+        { href: "/admin/reports", label: "Reports", icon: ChartLine, permission: "reports:read" },
       ],
     },
     {
@@ -83,7 +84,7 @@ export function AdminShell({
       heading: "Selling",
       entries: [
         { href: "/admin/orders", label: "Orders", icon: Receipt, badge: pendingOrders || undefined },
-        { href: "/admin/customers", label: "Customers", icon: UsersThree },
+        { href: "/admin/customers", label: "Customers", icon: UsersThree, permission: "customers:read" },
         { href: "/admin/email", label: "Email", icon: Envelope, permission: "orders:write" },
         { href: "/admin/discounts", label: "Discounts", icon: Percent, permission: "discounts:write" },
       ],
@@ -93,7 +94,7 @@ export function AdminShell({
       entries: [
         { href: "/admin/settings", label: "Settings", icon: Gear, permission: "settings:write" },
         { href: "/admin/staff", label: "Staff", icon: UsersThree, permission: "staff:write" },
-        { href: "/admin/activity", label: "Activity log", icon: ClipboardText },
+        { href: "/admin/activity", label: "Activity log", icon: ClipboardText, permission: "audit:read" },
       ],
     },
   ];
@@ -297,11 +298,8 @@ function initials(name: string): string {
     .join("");
 }
 
+// One table for the server and this sidebar: `src/lib/permissions.ts`. This used to be a
+// private copy, which is how a menu and the checks behind it drift apart.
 function rolePermits(role: AdminRole, permission: Permission): boolean {
-  const table: Record<AdminRole, Permission[]> = {
-    owner: ["products:write", "orders:write", "discounts:write", "settings:write", "staff:write"],
-    manager: ["products:write", "orders:write", "discounts:write"],
-    staff: ["orders:write"],
-  };
-  return table[role].includes(permission);
+  return roleHas(role, permission);
 }

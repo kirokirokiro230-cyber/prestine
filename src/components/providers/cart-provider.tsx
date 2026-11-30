@@ -128,6 +128,75 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     void refreshFirstOrderOffer();
   }, [hydrated, hasLines, pathname, offerKind, refreshFirstOrderOffer]);
 
+  /*
+   * Bring the bag's prices up to date before the shopper pays.
+   *
+   * Each line stores the price it had when it was added, and the bag, the checkout total
+   * and the "Pay ₹…" button all add those stored prices up. The server charges the CURRENT
+   * price, recomputed from the catalogue, so a price that changed in the meantime (a sale
+   * ending, a correction) meant the page promised one amount and Cashfree asked for another.
+   *
+   * Asked once per visit to the bag or checkout, which is where a total is about to be paid,
+   * for the same reason the first-order offer is. The refreshed prices are written back, so
+   * the totals shown are the ones that will be charged, and the shopper is told what moved.
+   * A product that has gone is left alone: placing the order reports that clearly.
+   */
+  const pricesCheckedOn = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!hydrated || lines.length === 0) return;
+
+    const onMoneyPage = pathname.startsWith("/cart") || pathname.startsWith("/checkout");
+    if (!onMoneyPage || pricesCheckedOn.current === pathname) return;
+    pricesCheckedOn.current = pathname;
+
+    const ids = [...new Set(lines.map((line) => line.productId))].slice(0, 60);
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        const response = await fetch(`/api/products?ids=${encodeURIComponent(ids.join(","))}`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+
+        const { products } = (await response.json()) as { products: ProductSummary[] };
+        const current = new Map(products.map((product) => [product.id, product]));
+
+        const changed = lines.filter((line) => {
+          const product = current.get(line.productId);
+          return product !== undefined && product.price !== line.unitPrice;
+        });
+        if (changed.length === 0) return;
+
+        setLines((existing) =>
+          existing.map((line) => {
+            const product = current.get(line.productId);
+            if (!product || product.price === line.unitPrice) return line;
+            return { ...line, unitPrice: product.price, compareAtPrice: product.compareAtPrice };
+          }),
+        );
+
+        notify({
+          tone: "info",
+          title: changed.length === 1 ? "A price in your bag changed" : "Prices in your bag changed",
+          description:
+            changed.length === 1
+              ? `${changed[0].name} is now ${money(current.get(changed[0].productId)!.price)}.`
+              : "Your total now shows the current prices.",
+        });
+      } catch {
+        // Offline, or the lookup failed. The server still charges the right price; this only
+        // decides what the page shows beforehand.
+      }
+    })();
+
+    return () => controller.abort();
+    // `lines` is read once per visit on purpose (see `pricesCheckedOn`), and `setLines`,
+    // `notify` and `money` are stable. Re-running on every line change would refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, pathname, lines.length]);
+
   // Derived rather than stored: an empty bag can never sit open, and removing the
   // last line closes the drawer without an effect chasing it.
   const isOpen = drawerRequested && lines.length > 0;

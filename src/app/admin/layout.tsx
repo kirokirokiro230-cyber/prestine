@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { AdminShell } from "@/components/admin/admin-shell";
-import { dashboardMetrics } from "@/server/metrics";
+import { countOrdersToFulfil } from "@/server/repositories/orders";
 import { currentAdmin } from "@/server/session";
 
 export const metadata: Metadata = {
@@ -33,12 +33,14 @@ export default async function AdminLayout({
   const admin = await currentAdmin();
   if (!admin) return <>{children}</>;
 
-  const metrics = await dashboardMetrics({ days: 30 });
+  // A head-only count. This used to be `dashboardMetrics`, which loads every order with its
+  // lines and notes into memory on every admin page, to read one number out of it.
+  const pendingOrders = await countOrdersToFulfil();
 
   return (
     <AdminShell
       admin={{ name: admin.name, email: admin.email, role: admin.role }}
-      pendingOrders={metrics.statusCounts.processing}
+      pendingOrders={pendingOrders}
     >
       {children}
     </AdminShell>

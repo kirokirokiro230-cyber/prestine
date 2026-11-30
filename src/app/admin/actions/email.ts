@@ -124,7 +124,9 @@ export async function sendCustomEmailAction(
   formData: FormData,
 ): Promise<EmailActionState> {
   try {
-    const admin = await requirePermission("orders:write");
+    // Not `orders:write`: that is held by every role, and this sends mail from the shop's own
+    // domain to any address with any text. See `src/lib/permissions.ts`.
+    const admin = await requirePermission("email:send");
 
     const to = String(formData.get("to") ?? "").trim().toLowerCase();
     const subject = String(formData.get("subject") ?? "").trim();

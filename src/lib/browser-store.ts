@@ -26,8 +26,23 @@ export interface BrowserStore<T> {
   serverSnapshot: () => T;
 }
 
-/** JSON-serialised store, for objects and arrays. */
-export function createJsonStore<T>(key: string, fallback: T): BrowserStore<T> {
+/**
+ * JSON-serialised store, for objects and arrays.
+ *
+ * `isValid` is the guard that makes the stored value safe to use. `JSON.parse` only proves
+ * the text was JSON, not that it is the shape the app expects, and a cast does not check
+ * anything. Valid JSON of the wrong shape (`null`, `{}`, a line missing its price, written
+ * by an old build, a browser extension or someone poking at storage) used to be handed
+ * straight to the cart provider, which read `lines.length` and threw. That provider wraps
+ * every storefront page, so one bad value took the whole shop down until the shopper
+ * cleared site data. A value that fails the guard is treated like corrupt JSON: ignored in
+ * favour of the fallback.
+ */
+export function createJsonStore<T>(
+  key: string,
+  fallback: T,
+  isValid?: (value: unknown) => value is T,
+): BrowserStore<T> {
   let cachedRaw: string | null = null;
   let cachedValue: T = fallback;
   let primed = false;
@@ -50,7 +65,8 @@ export function createJsonStore<T>(key: string, fallback: T): BrowserStore<T> {
     let value = fallback;
     if (raw !== null) {
       try {
-        value = JSON.parse(raw) as T;
+        const parsed: unknown = JSON.parse(raw);
+        value = !isValid || isValid(parsed) ? (parsed as T) : fallback;
       } catch {
         // Corrupt payload from an older schema — fall back rather than throw.
         value = fallback;

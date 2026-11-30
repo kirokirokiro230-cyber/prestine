@@ -8,6 +8,7 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  cancelShipment,
   getDelhiveryClient,
   getDetailedTrackingInfo,
   createReversePickup,
@@ -19,7 +20,7 @@ import {
   type CalculateRateInput,
 } from "@/lib/delhivery";
 import {
-  createShipment as createShipmentInDb,
+  createShipmentChecked,
   getOrderShipments,
   createReturn as createReturnInDb,
   getOrderReturns,
@@ -294,6 +295,18 @@ export async function approveReturn(
       return { ok: false, error: "Return not found" };
     }
 
+    /*
+     * Only a return that is still waiting for a decision can be approved. Without this an
+     * already-approved, rejected, cancelled or refunded return could be "approved" again,
+     * booking a second paid pickup and rewinding its status.
+     */
+    if (returnRecord.status !== "requested") {
+      return {
+        ok: false,
+        error: `This return is already ${returnRecord.status.replace(/_/g, " ")}, so it cannot be approved again.`,
+      };
+    }
+
     const order = await getOrder(returnRecord.order_id);
     if (!order) {
       return { ok: false, error: "Order not found" };
@@ -330,7 +343,12 @@ export async function approveReturn(
       quantity: order.lines.reduce((sum, l) => sum + l.quantity, 0),
       weightGrams: 500,
       pickupLocation: pickupLocation.name,
-      sellerGstTin: process.env.SELLER_GST_TIN || "27AABCU9603R1ZM",
+      /*
+       * Optional, and left unset when the shop has not configured one: Delhivery then uses
+       * the GST details on the account. This used to fall back to a hard-coded GSTIN that
+       * belongs to someone else, which would have been printed on the pickup paperwork.
+       */
+      sellerGstTin: process.env.SELLER_GST_TIN?.trim() || undefined,
       returnToAddress: {
         name: pickupLocation.name,
         address: pickupLocation.address,
@@ -351,7 +369,7 @@ export async function approveReturn(
     const waybill = response.packages[0].waybill;
 
     // Create shipment record
-    const shipment = await createShipmentInDb({
+    const stored = await createShipmentChecked({
       orderId: order.id,
       waybill,
       shipmentType: "reverse",
@@ -361,14 +379,44 @@ export async function approveReturn(
       rawResponse: response,
     });
 
-    if (!shipment) {
-      return { ok: false, error: "Failed to store shipment" };
+    if (!stored.ok || !stored.value) {
+      /*
+       * The pickup is booked and paid for, and nothing here knows about it. Say so with the
+       * waybill, so it can be recorded or cancelled instead of being booked a second time.
+       */
+      console.error(`[returns] pickup ${waybill} booked but not stored for return ${returnId}`);
+      return {
+        ok: false,
+        error:
+          `Delhivery booked pickup ${waybill}, but it could not be saved here. ` +
+          `Do not approve this return again. Cancel ${waybill} in the Delhivery portal, ` +
+          `or ask a developer to record it.`,
+      };
     }
 
-    // Update return status
-    await updateReturnStatus(returnId, "approved", {
-      shippingInfoId: shipment.id,
+    /*
+     * Move the return on only if nobody else has already decided it. A double click or two
+     * staff members both pass the check at the top; only one wins here, and the other has
+     * booked a pickup that must not be left running.
+     */
+    const approved = await updateReturnStatus(returnId, "approved", {
+      shippingInfoId: stored.value.id,
+      expectedFrom: "requested",
     });
+
+    if (!approved) {
+      try {
+        await cancelShipment(client, waybill);
+      } catch (cancelError) {
+        console.error(`[returns] could not cancel duplicate pickup ${waybill}:`, cancelError);
+      }
+      return {
+        ok: false,
+        error:
+          "Someone else just decided this return, so it was not approved again. " +
+          `If a pickup (${waybill}) was booked by this click, check it in the Delhivery portal.`,
+      };
+    }
 
     revalidatePath(`/admin/returns/${returnId}`);
     revalidatePath("/admin/returns");

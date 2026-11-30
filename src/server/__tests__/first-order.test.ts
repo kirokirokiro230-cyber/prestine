@@ -1,10 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ callRpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ callRpc: vi.fn(), owner: vi.fn() }));
 
+/*
+ * `db()` is only reached to find out who owns a held order, so it is a stub of exactly that
+ * query: orders.select("customer_id").eq("id", …).maybeSingle().overrideTypes(…).
+ */
 vi.mock("../supabase", () => ({
   callRpc: mocks.callRpc,
-  db: () => ({}),
+  db: () => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({ maybeSingle: () => ({ overrideTypes: () => mocks.owner() }) }),
+      }),
+    }),
+  }),
 }));
 
 import { claimFirstOrder, firstOrderStatus, releaseFirstOrder } from "../first-order";
@@ -26,8 +36,35 @@ describe("firstOrderStatus fails closed", () => {
     mocks.callRpc.mockResolvedValue({ data: "available", error: null });
     expect(await firstOrderStatus(KEYS)).toEqual({ kind: "available" });
 
+    // A held order is only named to the customer it belongs to.
     mocks.callRpc.mockResolvedValue({ data: "held:PR-1", error: null });
-    expect(await firstOrderStatus(KEYS)).toEqual({ kind: "held", orderId: "PR-1" });
+    mocks.owner.mockResolvedValue({ data: { customer_id: "cus_a" }, error: null });
+    expect(await firstOrderStatus(KEYS, undefined, "cus_a")).toEqual({
+      kind: "held",
+      orderId: "PR-1",
+    });
+  });
+
+  /*
+   * The identity checked at checkout includes the email and phone typed into the form, so
+   * a signed-in stranger can make the discount look "held" by someone else's order. Naming
+   * that order would hand over half of its claim ticket.
+   */
+  it("never names a held order that belongs to someone else", async () => {
+    mocks.callRpc.mockResolvedValue({ data: "held:PR-1", error: null });
+
+    mocks.owner.mockResolvedValue({ data: { customer_id: "cus_other" }, error: null });
+    expect(await firstOrderStatus(KEYS, undefined, "cus_a")).toEqual({ kind: "used" });
+
+    mocks.owner.mockResolvedValue({ data: null, error: null });
+    expect(await firstOrderStatus(KEYS, undefined, "cus_a")).toEqual({ kind: "used" });
+
+    // No signed-in customer to compare with: never named.
+    expect(await firstOrderStatus(KEYS)).toEqual({ kind: "used" });
+
+    // Cannot tell who owns it: not named either.
+    mocks.owner.mockResolvedValue({ data: null, error: { message: "boom" } });
+    expect(await firstOrderStatus(KEYS, undefined, "cus_a")).toEqual({ kind: "used" });
   });
 
   it("is unavailable when the call returns an error, such as migration 21 not being run", async () => {
@@ -90,7 +127,16 @@ describe("claimFirstOrder", () => {
   ])("reports why it was refused: %s", async (data, expected) => {
     mocks.callRpc.mockResolvedValue({ data, error: null });
 
-    expect(await claimFirstOrder(KEYS, "PR-1", 10_000)).toEqual(expected);
+    mocks.owner.mockResolvedValue({ data: { customer_id: "cus_a" }, error: null });
+
+    expect(await claimFirstOrder(KEYS, "PR-1", 10_000, "cus_a")).toEqual(expected);
+  });
+
+  it("does not name a held order to a different customer", async () => {
+    mocks.callRpc.mockResolvedValue({ data: "held:PR-0", error: null });
+    mocks.owner.mockResolvedValue({ data: { customer_id: "cus_other" }, error: null });
+
+    expect(await claimFirstOrder(KEYS, "PR-1", 10_000, "cus_a")).toEqual({ kind: "used" });
   });
 
   it("is refused on any failure", async () => {

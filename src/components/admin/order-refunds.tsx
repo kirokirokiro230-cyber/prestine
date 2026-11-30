@@ -72,6 +72,7 @@ export function OrderRefunds({
   refunds,
   available,
   canWrite,
+  canIssue,
   canRefund,
   cancelled,
   refundKey,
@@ -83,7 +84,10 @@ export function OrderRefunds({
   refunds: RefundView[];
   /** False when migration 20 has not been run. */
   available: boolean;
+  /** May re-check a refund's status with Cashfree. Every role that handles orders. */
   canWrite: boolean;
+  /** May issue a new refund. Owner and manager only; see `src/lib/permissions.ts`. */
+  canIssue: boolean;
   /** A prepaid order Cashfree has been paid for. Otherwise there is nothing to refund. */
   canRefund: boolean;
   cancelled: boolean;
@@ -178,7 +182,7 @@ export function OrderRefunds({
             </ul>
           ) : null}
 
-          {canWrite && canRefund && remaining > 0 ? (
+          {canIssue && canRefund && remaining > 0 ? (
             <RefundForm
               orderId={orderId}
               remaining={remaining}

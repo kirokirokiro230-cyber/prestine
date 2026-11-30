@@ -5,7 +5,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { promisify } from "node:util";
-import type { AdminRole, AdminUser, Permission } from "@/lib/types";
+import type { AdminRole, AdminUser } from "@/lib/types";
 import { db, insertInto, unwrap, updateTable } from "./supabase";
 import type { AdminRow } from "./database.types";
 import { readPayload, secretFromEnv, signPayload } from "./tokens";
@@ -128,26 +128,10 @@ export function readSessionToken(token: string | undefined): SessionPayload | nu
 /* ------------------------------------------------------------------ */
 
 /**
- * Role capabilities.
- *
- * Staff can fulfil orders but cannot change prices, discounts, settings or other
- * users — the split that matters in a small team.
+ * Role capabilities live in src/lib/permissions.ts, shared with the admin sidebar.
+ * Re-exported so server code keeps importing roleHas from here.
  */
-const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
-  owner: [
-    "products:write",
-    "orders:write",
-    "discounts:write",
-    "settings:write",
-    "staff:write",
-  ],
-  manager: ["products:write", "orders:write", "discounts:write"],
-  staff: ["orders:write"],
-};
-
-export function roleHas(role: AdminRole, permission: Permission): boolean {
-  return ROLE_PERMISSIONS[role].includes(permission);
-}
+export { roleHas } from "@/lib/permissions";
 
 export const ROLE_LABELS: Record<AdminRole, string> = {
   owner: "Owner",

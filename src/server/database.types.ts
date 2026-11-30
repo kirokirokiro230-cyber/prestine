@@ -307,6 +307,8 @@ export interface ShippingInfoRow {
   raw_response: unknown;
   created_at: string;
   updated_at: string;
+  /** Absent until migration 25 has been run. */
+  last_polled_at?: string | null;
 }
 
 export interface OrderRow {
@@ -848,6 +850,15 @@ export interface Database {
       shipments_awaiting_tracking: {
         Args: { p_limit?: number; p_stale_minutes?: number };
         Returns: ShippingInfoRow[];
+      };
+      touch_shipments_polled: {
+        Args: { p_waybills: string[] };
+        Returns: void;
+      };
+      reserve_rate_limit_hit: {
+        Args: { p_key: string; p_window_seconds: number };
+        /** The hits already in the window, before this one was recorded. */
+        Returns: string[];
       };
       record_rate_limit_hit: {
         Args: { p_key: string; p_window_seconds: number };

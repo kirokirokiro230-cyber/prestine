@@ -32,8 +32,20 @@ import { headers } from "next/headers";
 export async function clientIp(): Promise<string> {
   const list = await headers();
 
+  const netlify = list.get("x-nf-client-connection-ip")?.trim();
+  if (netlify) return netlify;
+
+  /*
+   * Production is hosted on Netlify, which sets the header above on every request that
+   * reaches it. If it is missing in production the request did not arrive through
+   * Netlify's edge, and `x-forwarded-for` is then whatever the caller chose to send.
+   * Trusting it would let anyone mint a fresh rate-limit bucket per request by changing a
+   * header, which defeats every per-address limit in the app. So it is only a fallback for
+   * development, where there is no edge in front and the header is the best there is.
+   */
+  if (process.env.NODE_ENV === "production") return "unknown";
+
   return (
-    list.get("x-nf-client-connection-ip")?.trim() ||
     list.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     list.get("x-real-ip")?.trim() ||
     "unknown"

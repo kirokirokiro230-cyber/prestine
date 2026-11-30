@@ -6,6 +6,7 @@ import { Header } from "@/components/layout/header";
 import { SearchOverlay } from "@/components/layout/search-overlay";
 import { ReviewPrompt } from "@/components/product/review-prompt";
 import { StorefrontProviders } from "@/components/providers";
+import { SessionSync } from "@/components/providers/session-sync";
 import { WishlistDrawer } from "@/components/wishlist/wishlist-drawer";
 import type { PricingRules } from "@/lib/cart-math";
 import {
@@ -108,6 +109,8 @@ export default async function StorefrontLayout({
       */}
       <BrandIntro />
 
+      <SessionSync signedIn={signedIn} />
+
       {/* Global overlays, mounted once. */}
       <CartDrawer />
       <WishlistDrawer />
@@ -119,7 +122,7 @@ export default async function StorefrontLayout({
         The post-delivery review prompt. Decides for itself whether to open — it asks the
         server whether the signed-in shopper owes any reviews and stays shut otherwise.
       */}
-      <ReviewPrompt />
+      <ReviewPrompt signedIn={signedIn} />
     </StorefrontProviders>
   );
 }

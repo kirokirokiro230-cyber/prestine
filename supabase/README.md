@@ -17,11 +17,16 @@ supabase/
     │                                    status transitions, slug renames,
     │                                    race-safe review submission)
     ├── 00000000000004_seed.sql          starter taxonomy/promo/email/banner data
-    └── 00000000000005_demo_products.sql four demo products with real photography,
-                                          so the storefront isn't empty on first run
+    ├── 00000000000005_demo_products.sql four demo products with real photography,
+    │                                    so the storefront isn't empty on first run
+    └── 00000000000006 … 00000000000028  payments, shipping, tracking, rate limits, refunds,
+                                          first-order discount, size guides, and the
+                                          security hardening in 14, 15, 24, 26, 27 and 28
 ```
 
-Run them in that order — the CLI does this automatically by filename.
+Run them in that order — the CLI does this automatically by filename. Each is written to be
+safe to run twice. Migrations 24 onward were each added to close a specific problem and say so
+in their header comment; read that before changing them.
 
 ## Running the migrations
 
@@ -67,23 +72,24 @@ Supabase dashboard and paste each file's contents in, in filename order.
 
 - **RLS is a backstop, not the access control.** The app's server code always
   uses the service role key, which bypasses RLS. The actual authorization
-  boundary is unchanged from before this migration: `requireAdmin` /
-  `requirePermission` in `src/server/session.ts`, checked on every admin page
-  and every mutation. The policies in `00000000000002_rls.sql` exist so that
-  if the anon key is ever used for a direct browser read, it can only ever see
-  what a storefront visitor should see (active products, live banners,
-  non-hidden reviews, settings, promo codes, categories, non-hidden
-  collections) and nothing else.
+  boundary is `requireAdmin` / `requirePermission` in `src/server/session.ts`,
+  checked on every admin page and every mutation. The policies exist so that if
+  the anon key is ever used for a direct read, it sees only what a storefront
+  visitor should: active products (and only their storefront columns, since
+  migration 24 withholds `cost_price`, `sku` and `weight_grams`), live banners,
+  settings, categories and non-hidden collections. Promo codes and customer
+  reviews are service-role only (migration 24). `npm run check:db-exposure`
+  tests all of this against the live project using the real anon key.
 
-- **Login rate limiting stays in-process, deliberately.** It is not a table
-  in this schema. `src/server/login-attempts.ts` keeps its `globalThis` Map
-  as-is. The README's own "still missing" section already documents that this
-  is weak on serverless (each instance keeps its own counter) — moving it to
-  Postgres would add a write on every failed login attempt for a feature that
-  is explicitly a soft speed bump, not the security boundary. If you want a
-  real distributed limiter later, Upstash/Redis is the better fit than a
-  Postgres table that gets a row inserted and swept for every keystroke on the
-  login form.
+- **Rate limiting lives in Postgres.** `rate_limit_hits` (migration 10) holds one row
+  per attempt, and `reserve_rate_limit_hit` (migration 26) checks and records an attempt in
+  one step under a per-key lock, so parallel requests cannot all slip under a limit. The
+  in-process map in `src/server/login-attempts.ts` is only the fallback for local
+  development and tests, where there is no database.
+
+- **The audit log is append-only** (migration 27). A trigger refuses to update, delete or
+  truncate a row. Old rows are removed only by `prune_audit_log(interval)`, which will not
+  touch anything younger than 90 days.
 
 - **No inventory columns exist anywhere**, on purpose — matching
   `ProductSize`'s own comment in the original `types.ts`: this shop does not

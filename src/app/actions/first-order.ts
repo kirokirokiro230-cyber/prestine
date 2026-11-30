@@ -49,6 +49,8 @@ export async function getFirstOrderOffer(): Promise<FirstOrderOffer> {
      */
     const status: FirstOrderStatus = await firstOrderStatus(
       identityKeys({ customerId: customer.id, accountPhone: customer.phone }),
+      undefined,
+      customer.id,
     );
 
     switch (status.kind) {

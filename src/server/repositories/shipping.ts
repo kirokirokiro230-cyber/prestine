@@ -75,12 +75,28 @@ export interface CreateShipmentData {
   rawResponse?: unknown;
 }
 
+export type CreateShipmentResult =
+  | { ok: true; value: ShippingInfo | null; id: string }
+  /**
+   * - `duplicate`: the database already holds a shipment that conflicts with this one: the
+   *   same waybill, or a second forward shipment for the order (the unique index in
+   *   migration 25).
+   * - `failed`: anything else, such as a dropped connection.
+   */
+  | { ok: false; reason: "duplicate" | "failed"; message: string };
+
 /**
- * Create a new shipment record
+ * Create a shipment record, saying WHY when it does not work.
+ *
+ * `createShipment` below collapses every failure to `null`, which is how a booking that
+ * Delhivery had already accepted and charged for could be reported to staff as a success.
+ * The caller of a booking has to tell "a shipment is already recorded" (nothing is lost,
+ * and the extra waybill should be cancelled) from "the write failed" (the waybill exists
+ * only at Delhivery and has to be recorded by hand), so the two are returned apart.
  */
-export async function createShipment(
+export async function createShipmentChecked(
   data: CreateShipmentData
-): Promise<ShippingInfo | null> {
+): Promise<CreateShipmentResult> {
   const { data: result, error } = await supabase.rpc("create_shipment", {
     p_order_id: data.orderId,
     p_waybill: data.waybill,
@@ -93,11 +109,28 @@ export async function createShipment(
   });
 
   if (error) {
-    console.error("Failed to create shipment:", error);
-    return null;
+    console.error(`[shipping] could not record shipment ${data.waybill} (${error.code}): ${error.message}`);
+    return {
+      ok: false,
+      reason: error.code === "23505" ? "duplicate" : "failed",
+      message: error.message,
+    };
   }
 
-  return getShipmentById(result);
+  return { ok: true, id: result as string, value: await getShipmentById(result) };
+}
+
+/**
+ * Create a new shipment record
+ *
+ * Returns `null` on any failure. Prefer `createShipmentChecked` anywhere the caller has
+ * already booked the courier and must know what happened.
+ */
+export async function createShipment(
+  data: CreateShipmentData
+): Promise<ShippingInfo | null> {
+  const created = await createShipmentChecked(data);
+  return created.ok ? created.value : null;
 }
 
 /**
@@ -126,11 +159,13 @@ export async function getShipmentById(
 export async function getShipmentByWaybill(
   waybill: string
 ): Promise<ShippingInfo | null> {
+  // `maybeSingle`: a waybill this shop has never booked is an ordinary answer for the push
+  // webhook, not an error worth a log line.
   const { data, error } = await supabase
     .from("shipping_info")
     .select("*")
     .eq("waybill", waybill)
-    .single();
+    .maybeSingle();
 
   if (error) {
     console.error("Failed to get shipment by waybill:", error);
@@ -158,6 +193,29 @@ export async function getOrderShipments(
   }
 
   return data || [];
+}
+
+/**
+ * Whether the order already has an outbound shipment. THROWS if that cannot be established.
+ *
+ * `getOrderShipments` answers `[]` when the database errors, which reads as "no shipment".
+ * Used as the guard before booking a courier, that turned a database hiccup into permission
+ * to book a second waybill and pay for it. Here an unknown answer is an error, so the
+ * caller stops rather than guesses.
+ */
+export async function hasForwardShipment(orderId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("shipping_info")
+    .select("id")
+    .eq("order_id", orderId)
+    .eq("shipment_type", "forward")
+    .limit(1);
+
+  if (error) {
+    throw new Error(`Could not check existing shipments: ${error.message}`);
+  }
+
+  return (data ?? []).length > 0;
 }
 
 /**

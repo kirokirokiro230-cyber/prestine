@@ -96,7 +96,16 @@ export default async function ProductPage({
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
-    description: product.tagline,
+    description: product.description || product.tagline,
+    /*
+     * Required for a product rich result: Google does not show price, rating or availability
+     * for a Product with no image. Every photograph of every colourway, made absolute, and
+     * capped, since a long list adds weight to the page and nothing to the result.
+     */
+    image: product.colors
+      .flatMap((entry) => entry.images ?? [])
+      .map((src) => (src.startsWith("/") ? `${settings.url}${src}` : src))
+      .slice(0, 8),
     sku: product.sku ?? product.id,
     category: category?.name,
     material: product.composition,

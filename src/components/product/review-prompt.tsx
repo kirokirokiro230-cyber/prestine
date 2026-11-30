@@ -25,7 +25,12 @@ import type { PendingReviewItem } from "@/server/repositories/reviews";
 
 const SNOOZE_DAYS = 3;
 
-export function ReviewPrompt() {
+/**
+ * `signedIn` comes from the layout, which already knows. A guest can owe no reviews, and
+ * asking the server anyway ran a server action on every page load for every visitor, which
+ * queues with whatever else the page is doing.
+ */
+export function ReviewPrompt({ signedIn }: { signedIn: boolean }) {
   const hydrated = useIsHydrated();
   const [snoozeUntil, setSnoozeUntil] = useBrowserStore(reviewPromptSnoozeStore);
 
@@ -38,7 +43,7 @@ export function ReviewPrompt() {
     // effect's cleanup and discard the pending server result before it can open the modal.
     // React may replay the effect once in development; the cleanup cancels that first
     // result and the replay starts a fresh authoritative check.
-    if (!hydrated || Date.now() < snoozeUntil) return;
+    if (!hydrated || !signedIn || Date.now() < snoozeUntil) return;
 
     let cancelled = false;
     pendingReviews()
@@ -56,7 +61,7 @@ export function ReviewPrompt() {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, snoozeUntil]);
+  }, [hydrated, signedIn, snoozeUntil]);
 
   const current = items[0];
 

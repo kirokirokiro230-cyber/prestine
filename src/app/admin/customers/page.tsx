@@ -4,7 +4,7 @@ import { Panel, StatCard } from "@/components/admin/primitives";
 import { createMoneyFormatter, formatDate } from "@/lib/format";
 import { listCustomers } from "@/server/repositories/orders";
 import { getSettings } from "@/server/repositories/settings";
-import { requireAdmin } from "@/server/session";
+import { requirePermission } from "@/server/session";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -13,7 +13,7 @@ export default async function CustomersPage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
-  await requireAdmin();
+  await requirePermission("customers:read");
 
   const [{ q }, customers, settings] = await Promise.all([
     searchParams,
