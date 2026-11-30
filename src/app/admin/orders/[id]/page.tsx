@@ -10,6 +10,7 @@ import { OrderShipment } from "@/components/admin/order-shipment";
 import { Panel, StatusPill } from "@/components/admin/primitives";
 import { GarmentArt } from "@/components/product/garment-art";
 import { createMoneyFormatter, formatDate } from "@/lib/format";
+import { orderDisplayKey } from "@/lib/order-display";
 import { refundableRemaining } from "@/lib/refund";
 import { auditFor } from "@/server/audit";
 import { orderUsedFirstOrderDiscount } from "@/server/first-order";
@@ -127,7 +128,7 @@ export default async function OrderDetailPage({
           <h1 data-numeric className="font-display text-3xl leading-tight">
             {order.id}
           </h1>
-          <StatusPill status={order.status} />
+          <StatusPill status={orderDisplayKey(order)} />
         </div>
 
         <p className="mt-1.5 text-sm text-content-muted">

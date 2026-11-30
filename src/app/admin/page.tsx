@@ -5,6 +5,7 @@ import { BarList, RevenueChart } from "@/components/admin/revenue-chart";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { Panel, StatCard, StatusPill } from "@/components/admin/primitives";
 import { createMoneyFormatter, formatDate } from "@/lib/format";
+import { orderDisplayKey } from "@/lib/order-display";
 import { listAudit } from "@/server/audit";
 import { dashboardMetrics, revenueByCategory } from "@/server/metrics";
 import { queryOrders } from "@/server/repositories/orders";
@@ -214,7 +215,7 @@ export default async function AdminDashboard({
                       </span>
                     </td>
                     <td className="px-3 py-3">
-                      <StatusPill status={order.status} />
+                      <StatusPill status={orderDisplayKey(order)} />
                     </td>
                     <td data-numeric className="px-5 py-3 text-right">
                       {money(order.totals.total)}

@@ -4,6 +4,7 @@ import { AdminPageHeader } from "@/components/admin/page-header";
 import { Panel, StatCard, StatusPill } from "@/components/admin/primitives";
 import { OrderFilters } from "@/components/admin/order-filters";
 import { createMoneyFormatter, formatDate } from "@/lib/format";
+import { isFulfillable, orderDisplayKey } from "@/lib/order-display";
 import type { Order } from "@/lib/types";
 import { dashboardMetrics } from "@/server/metrics";
 import { queryOrders } from "@/server/repositories/orders";
@@ -51,7 +52,7 @@ export default async function AdminOrdersPage({
   // Totals for the current filter, not just the visible page — that is the number a
   // merchant reconciling a day's takings actually wants.
   const filteredRevenue = result.items.reduce(
-    (sum, order) => (order.status === "cancelled" ? sum : sum + order.totals.total),
+    (sum, order) => (isFulfillable(order) ? sum + order.totals.total : sum),
     0,
   );
 
@@ -155,7 +156,7 @@ export default async function AdminOrdersPage({
                       </td>
 
                       <td className="px-3 py-3">
-                        <StatusPill status={order.status} />
+                        <StatusPill status={orderDisplayKey(order)} />
                       </td>
 
                       <td data-numeric className="px-3 py-3 pr-5 text-right">

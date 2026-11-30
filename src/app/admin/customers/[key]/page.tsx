@@ -5,6 +5,7 @@ import { ArrowLeft } from "@phosphor-icons/react/dist/ssr";
 import { Panel, StatCard } from "@/components/admin/primitives";
 import { Badge } from "@/components/ui/badge";
 import { addressName, createMoneyFormatter, formatDate } from "@/lib/format";
+import { orderDisplayKey } from "@/lib/order-display";
 import { getCustomer } from "@/server/repositories/orders";
 import { getSettings } from "@/server/repositories/settings";
 import { requireAdmin } from "@/server/session";
@@ -16,6 +17,8 @@ const STATUS_TONE = {
   shipped: "new",
   delivered: "eco",
   cancelled: "muted",
+  "awaiting-payment": "muted",
+  "payment-failed": "sale",
 } as const;
 
 /**
@@ -107,7 +110,9 @@ export default async function CustomerDetailPage({
                     >
                       {order.id}
                     </Link>
-                    <Badge tone={STATUS_TONE[order.status]}>{order.status}</Badge>
+                    <Badge tone={STATUS_TONE[orderDisplayKey(order)]}>
+                      {orderDisplayKey(order).replace(/-/g, " ")}
+                    </Badge>
                   </div>
 
                   <div className="flex items-center gap-5 text-xs text-content-muted">

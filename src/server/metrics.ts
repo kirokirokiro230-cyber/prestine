@@ -1,4 +1,5 @@
 import type { DashboardMetrics, MetricPoint, Order } from "@/lib/types";
+import { isFulfillable, isUnpaidPrepaid } from "@/lib/order-display";
 import { listOrders } from "./repositories/orders";
 
 /**
@@ -12,8 +13,13 @@ import { listOrders } from "./repositories/orders";
 
 const DAY_MS = 86_400_000;
 
+/**
+ * Cancelled orders, and prepaid orders that were never paid, are not revenue. A shopper
+ * who opens Cashfree and walks away leaves a `processing` order behind, and counting it
+ * would put money in the report that never arrived.
+ */
 function isCounted(order: Order): boolean {
-  return order.status !== "cancelled";
+  return isFulfillable(order);
 }
 
 function dayKey(iso: string): string {
@@ -125,7 +131,11 @@ export async function dashboardMetrics(
     delivered: 0,
     cancelled: 0,
   };
-  for (const order of orders) statusCounts[order.status] += 1;
+  for (const order of orders) {
+    // An order still waiting on its payment is not in the queue to pack.
+    if (isUnpaidPrepaid(order)) continue;
+    statusCounts[order.status] += 1;
+  }
 
   return {
     revenue,

@@ -203,6 +203,9 @@ export function StatusPill({
     shipped: "bg-clay-100 text-clay-700 dark:bg-clay-900/60 dark:text-clay-200",
     delivered: "bg-success-100 text-success-700 dark:bg-success-700/25 dark:text-success-100",
     cancelled: "bg-danger-100 text-danger-700 dark:bg-danger-700/25 dark:text-danger-100",
+    // Orders whose payment has not come through. See `orderDisplayKey`.
+    "awaiting-payment": "bg-surface-sunken text-content-muted",
+    "payment-failed": "bg-danger-100 text-danger-700 dark:bg-danger-700/25 dark:text-danger-100",
   };
 
   return (
@@ -214,7 +217,7 @@ export function StatusPill({
       )}
     >
       <span aria-hidden className="size-1.5 rounded-full bg-current opacity-60" />
-      {status}
+      {status.replace(/-/g, " ")}
     </span>
   );
 }

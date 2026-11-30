@@ -36,11 +36,14 @@ export function Header({
   nav,
   storeName,
   contact,
+  signedIn,
 }: {
   /** Built from live categories and collections by the layout. */
   nav: NavItem[];
   storeName: string;
   contact: { email: string; address: string };
+  /** Whether the browser holds a customer session, so the menu offers the right action. */
+  signedIn: boolean;
 }) {
   const pathname = usePathname();
   const scrollY = useScrollPosition();
@@ -236,6 +239,7 @@ export function Header({
         onClose={() => setMobileOpen(false)}
         nav={nav}
         contact={contact}
+        signedIn={signedIn}
       />
     </header>
   );

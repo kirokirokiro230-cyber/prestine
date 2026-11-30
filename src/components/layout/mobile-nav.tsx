@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CaretDown, Moon, SignIn, Sun } from "@phosphor-icons/react";
+import { CaretDown, Moon, SignIn, SignOut, Sun } from "@phosphor-icons/react";
+import { signOut } from "@/app/actions/customer-auth";
 import { useTheme } from "@/components/providers/theme-provider";
 import { Drawer } from "@/components/ui/drawer";
 import { accountNav, type NavItem } from "@/lib/navigation";
@@ -20,11 +21,13 @@ export function MobileNav({
   onClose,
   nav,
   contact,
+  signedIn,
 }: {
   open: boolean;
   onClose: () => void;
   nav: NavItem[];
   contact: { email: string; address: string };
+  signedIn: boolean;
 }) {
   /**
    * Everything starts collapsed.
@@ -136,14 +139,26 @@ export function MobileNav({
             </li>
           ))}
           <li>
-            <Link
-              href="/signin"
-              onClick={onClose}
-              className="flex min-h-11 items-center gap-2 text-sm text-content-muted transition-colors active:text-content"
-            >
-              <SignIn size={16} aria-hidden />
-              Sign in
-            </Link>
+            {signedIn ? (
+              <form action={signOut}>
+                <button
+                  type="submit"
+                  className="flex min-h-11 w-full items-center gap-2 text-left text-sm text-content-muted transition-colors active:text-content"
+                >
+                  <SignOut size={16} aria-hidden />
+                  Sign out
+                </button>
+              </form>
+            ) : (
+              <Link
+                href="/signin"
+                onClick={onClose}
+                className="flex min-h-11 items-center gap-2 text-sm text-content-muted transition-colors active:text-content"
+              >
+                <SignIn size={16} aria-hidden />
+                Sign in
+              </Link>
+            )}
           </li>
         </ul>
       </div>

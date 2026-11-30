@@ -76,6 +76,25 @@ export async function currentCustomer(): Promise<CustomerAccount | null> {
   return customer;
 }
 
+/**
+ * Whether the browser holds a valid, unexpired customer session. For display only.
+ *
+ * Checks the cookie's signature and expiry and nothing else: no database read, so it is
+ * cheap enough for the storefront layout to run on every page. It decides what the menu
+ * offers ("Sign in" or "Sign out"), never what a shopper may see or do. Anything that
+ * protects data still goes through `currentCustomer`, which re-reads the account and so
+ * also catches one that has been disabled since the cookie was issued.
+ */
+export async function hasCustomerSession(): Promise<boolean> {
+  const store = await cookies();
+  return (
+    readPayload<CustomerSessionPayload>(
+      store.get(CUSTOMER_SESSION_COOKIE)?.value,
+      customerSessionSecret(),
+    ) !== null
+  );
+}
+
 /** For pages: redirect to sign-in when no shopper is signed in. */
 export async function requireCustomer(next?: string): Promise<CustomerAccount> {
   const customer = await currentCustomer();

@@ -16,6 +16,7 @@ import {
   storefrontPromoCodes,
 } from "@/lib/catalog";
 import { buildFooterNav, buildPrimaryNav } from "@/lib/navigation";
+import { hasCustomerSession } from "@/server/customer-session";
 
 /**
  * Storefront chrome.
@@ -32,13 +33,16 @@ export default async function StorefrontLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [settings, categories, collections, arrivals, promoCodes] =
+  const [settings, categories, collections, arrivals, promoCodes, signedIn] =
     await Promise.all([
       storeSettings(),
       allCategories(),
       navCollections(),
       newArrivals(1),
       storefrontPromoCodes(),
+      // Cookie check only, no database read. Lets the menu offer "Sign out" to a shopper
+      // who is signed in instead of "Sign in".
+      hasCustomerSession(),
     ]);
 
   /**
@@ -87,6 +91,7 @@ export default async function StorefrontLayout({
         nav={nav}
         storeName={settings.name}
         contact={{ email: settings.email, address: settings.address }}
+        signedIn={signedIn}
       />
 
       <main id="main" className="storefront-main min-h-[60vh]">

@@ -18,6 +18,7 @@ import { BlockListSkeleton } from "@/components/ui/skeleton";
 import { useIsHydrated } from "@/hooks/use-store";
 import { addressName, createMoneyFormatter, formatDate, pluralise } from "@/lib/format";
 import { cancelEligibility } from "@/lib/order-cancellation";
+import { ORDER_DISPLAY_LABEL, isUnpaidPrepaid, orderDisplayKey } from "@/lib/order-display";
 import { listOrderRefs } from "@/lib/orders";
 import { carrierLabel, trackingUrl } from "@/lib/tracking-url";
 import { cn } from "@/lib/utils";
@@ -29,13 +30,8 @@ const STATUS_TONE = {
   shipped: "new",
   delivered: "eco",
   cancelled: "muted",
-} as const;
-
-const STATUS_LABEL = {
-  processing: "Processing",
-  shipped: "In transit",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
+  "awaiting-payment": "muted",
+  "payment-failed": "sale",
 } as const;
 
 /**
@@ -261,8 +257,8 @@ export function OrderHistory({
                         <h2 data-numeric className="font-sans text-sm font-medium">
                           {order.id}
                         </h2>
-                        <Badge tone={STATUS_TONE[order.status]}>
-                          {STATUS_LABEL[order.status]}
+                        <Badge tone={STATUS_TONE[orderDisplayKey(order)]}>
+                          {ORDER_DISPLAY_LABEL[orderDisplayKey(order)]}
                         </Badge>
                       </div>
 
@@ -293,9 +289,31 @@ export function OrderHistory({
                     </div>
                   </div>
 
-                  <div className="mt-5">
-                    <OrderProgress order={order} />
-                  </div>
+                  {/*
+                    An order whose payment never came through has no fulfilment to show.
+                    Say what happened and offer the way back to paying for it, rather than
+                    a progress bar that implies it is being packed.
+                  */}
+                  {isUnpaidPrepaid(order) ? (
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border border-line bg-surface-sunken px-4 py-3">
+                      <p className="text-xs leading-relaxed text-content-muted">
+                        {order.paymentStatus === "failed"
+                          ? "The payment did not go through, so nothing was charged and this order is not being prepared."
+                          : "We have not received payment for this order yet, so it is not being prepared."}
+                      </p>
+                      <ButtonLink
+                        href={`/checkout/confirmation?order=${encodeURIComponent(order.id)}`}
+                        size="sm"
+                        variant="outline"
+                      >
+                        Complete payment
+                      </ButtonLink>
+                    </div>
+                  ) : (
+                    <div className="mt-5">
+                      <OrderProgress order={order} />
+                    </div>
+                  )}
                 </div>
               </div>
 
