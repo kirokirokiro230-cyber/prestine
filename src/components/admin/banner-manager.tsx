@@ -119,8 +119,8 @@ export function BannerManager({
                         ? { backgroundImage: `url(${banner.imageUrl})` }
                         : {
                             backgroundImage: `linear-gradient(135deg, ${
-                              banner.accentHex ?? "#3A3A38"
-                            }, ${banner.accentHex ?? "#3A3A38"}55)`,
+                              banner.accentHex ?? "#000000"
+                            }, ${banner.accentHex ?? "#000000"}55)`,
                           }
                     }
                   />
@@ -339,7 +339,7 @@ export function BannerManager({
               <TextField
                 label="Accent colour"
                 name="accentHex"
-                defaultValue={current?.accentHex ?? "#3A3A38"}
+                defaultValue={current?.accentHex ?? "#000000"}
                 hint="Six-digit hex. Used for the gradient when there is no image."
               />
               <SelectField

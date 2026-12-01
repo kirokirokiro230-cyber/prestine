@@ -1,10 +1,7 @@
 import Link from "next/link";
 import {
-  ArrowsCounterClockwise,
-  CreditCard,
   InstagramLogo,
   PinterestLogo,
-  Truck,
   YoutubeLogo,
 } from "@phosphor-icons/react/dist/ssr";
 import type { NavColumn } from "@/lib/navigation";
@@ -26,22 +23,6 @@ export function Footer({
 }) {
   const year = new Date().getFullYear();
 
-  /**
-   * Service promises, edited in Settings → Service promises.
-   *
-   * The icons stay in code and are matched by position, because an icon is a design
-   * decision rather than copy — giving a merchant a dropdown of 900 Phosphor glyphs
-   * invites a shipping van next to a returns promise. A fourth promise cycles back to
-   * the first icon rather than crashing on an undefined component.
-   */
-  const ICONS = [Truck, ArrowsCounterClockwise, CreditCard];
-
-  const servicePoints = settings.servicePromises.map((promise, index) => ({
-    icon: ICONS[index % ICONS.length],
-    title: promise.title,
-    body: promise.body,
-  }));
-
   const socials = [
     { label: "Instagram", href: settings.social.instagram, Icon: InstagramLogo },
     { label: "Pinterest", href: settings.social.pinterest, Icon: PinterestLogo },
@@ -49,28 +30,10 @@ export function Footer({
   ].filter((social) => Boolean(social.href));
 
   return (
-    <footer className="relative mt-28 overflow-hidden bg-inverse text-on-inverse">
-      <div aria-hidden className="absolute -right-40 top-32 size-[32rem] rounded-full bg-clay-600/20 blur-3xl" />
-      {/* Service promises */}
-      <div className="border-b border-on-inverse/15">
-        <div className="page-gutter relative mx-auto grid max-w-page gap-4 py-12 sm:grid-cols-3">
-          {servicePoints.map(({ icon: Icon, title, body }) => (
-            <div key={title} className="flex gap-4 rounded-2xl border border-on-inverse/10 bg-on-inverse/[0.045] p-5 backdrop-blur-sm sm:p-6">
-              <Icon size={22} aria-hidden className="mt-0.5 shrink-0 text-on-inverse/70" />
-              <div>
-                <h3 className="font-sans text-2xs font-medium uppercase tracking-[0.14em] text-on-inverse">
-                  {title}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-on-inverse/75">{body}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
+    <footer className="theme-black relative mt-28 overflow-hidden bg-inverse text-on-inverse">
       {/* Link columns */}
       <div className="page-gutter mx-auto max-w-page py-14">
-        <div className="grid gap-10 lg:grid-cols-[1.4fr_repeat(4,1fr)] lg:gap-12">
+        <div className="grid gap-10 lg:grid-cols-[1.4fr_repeat(3,1fr)] lg:gap-12">
           <div>
             <Logo name={settings.name} size="sm" className="text-on-inverse" />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-on-inverse/75">

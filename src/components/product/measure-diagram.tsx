@@ -7,7 +7,7 @@
  *
  * ## Colours are fixed, not themed
  *
- * The shirt is a pale blue and the dashed lines and labels are near-black in BOTH light and
+ * The shirt is light grey and the dashed lines and labels are wine in BOTH light and
  * dark mode. A diagram drawn in theme colours would put dark lines on a dark shirt; the
  * tile behind it follows the theme, the drawing does not.
  *
@@ -22,9 +22,10 @@
  * - Shoulder (back): seam to seam across the back.
  */
 
-const SHIRT = "#c9dbe7";
-const SHIRT_EDGE = "#a9bfce";
-const INK = "#16191d";
+const SHIRT = "#f2f2f2";
+const SHIRT_EDGE = "#b3b3b3";
+/** Wine: the measurement lines and their labels, as on every other emphasis in the shop. */
+const INK = "#6e1025";
 
 /** The outline shared by front and back, with the neckline left to the caller. */
 const BODY =

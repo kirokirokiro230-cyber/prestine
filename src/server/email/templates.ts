@@ -39,15 +39,25 @@ import { formatReturnWindow, returnWindowInDays } from "@/lib/returns";
  * email client reads none of the app's CSS variables. Kept in one place so the shell,
  * the item table and the CTA button can never drift out of step with each other.
  */
-const INK_950 = "#0a0a0a";
-const INK_900 = "#141414";
+/*
+ * The same three colours as the storefront: white, black and wine #6e1025.
+ * Email clients cannot read CSS variables, so the values are repeated here as
+ * literals. Keep them in step with the token layer in `globals.css`.
+ *
+ * The constant names are historical: INK = black and greys, BONE = white and
+ * its grey, CLAY = wine.
+ */
+const INK_950 = "#000000";
+const INK_900 = "#000000";
 const INK_500 = "#595959";
-const BONE_100 = "#faf7f0";
-const BONE_200 = "#f1ece2";
-const CLAY_600 = "#242321";
-const CLAY_700 = "#171615";
+const BONE_100 = "#ffffff";
+const BONE_200 = "#f5f5f5";
+const CLAY_600 = "#6e1025";
+const CLAY_700 = "#590d1e";
 /** A hairline rule, matching `--sem-line`. */
-const HAIRLINE = "#e2ddd3";
+const HAIRLINE = "#e2e2e2";
+/** Footer note grey, matching `--sem-content-subtle`. */
+const NOTE_GREY = "#767676";
 
 /** Matches `--font-sans` / `--font-display` in globals.css, minus the variable fonts. */
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
@@ -358,7 +368,7 @@ ${cta ? ctaButton(cta.label, cta.href) : ""}
 <p style="margin:0;font-size:12px;line-height:1.7;color:${INK_500};">
 <span style="font-weight:600;color:${INK_900};">${escapeHtml(settings.legalName || settings.name)}</span>${settings.address ? `<br />${escapeHtml(settings.address)}` : ""}
 </p>
-<p style="margin:14px 0 0;font-size:11px;line-height:1.7;letter-spacing:0.01em;color:#9a9488;">
+<p style="margin:14px 0 0;font-size:11px;line-height:1.7;letter-spacing:0.01em;color:${NOTE_GREY};">
 ${escapeHtml(footerNote)}${storeUrl ? ` &nbsp;·&nbsp; <a href="${storeUrl}" style="color:${CLAY_700};text-decoration:none;">${escapeHtml(storeUrl.replace(/^https?:\/\//, ""))}</a>` : ""} &nbsp;·&nbsp; &copy; ${year}
 </p>
 </td></tr>

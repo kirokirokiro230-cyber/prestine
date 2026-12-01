@@ -28,14 +28,14 @@ const TESTIMONIALS = [
 
 export function Testimonials() {
   return (
-    <section className="relative overflow-hidden border-y border-line bg-inverse text-on-inverse">
+    <section className="theme-black relative overflow-hidden border-y border-line bg-inverse text-on-inverse">
       <div
         aria-hidden
-        className="absolute -right-24 -top-32 size-96 rounded-full bg-accent/25 blur-3xl"
+        className="absolute -right-24 -top-32 size-96 rounded-full bg-wine/40 blur-3xl"
       />
       <div className="page-gutter relative mx-auto max-w-page py-20 lg:py-28">
         <div className="mb-12 max-w-2xl lg:mb-16">
-          <p className="eyebrow !text-clay-200">What clients say</p>
+          <p className="eyebrow !text-on-inverse/70">What clients say</p>
           <h2 className="mt-5 text-4xl leading-[1.02] text-on-inverse sm:text-5xl lg:text-6xl">
             1,400 five-star reviews, unedited.
           </h2>
@@ -49,7 +49,7 @@ export function Testimonials() {
                   size={24}
                   weight="fill"
                   aria-hidden
-                  className="mb-6 text-clay-200"
+                  className="mb-6 text-on-inverse/70"
                 />
                 <blockquote className="flex-1 font-display text-xl leading-[1.55] text-on-inverse sm:text-[1.4rem]">
                   {testimonial.quote}

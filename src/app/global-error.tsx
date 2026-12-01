@@ -36,8 +36,8 @@ export default function GlobalError({
           padding: "1.5rem",
           textAlign: "center",
           fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif",
-          background: "#f8f5ee",
-          color: "#1a1a1a",
+          background: "#ffffff",
+          color: "#000000",
         }}
       >
         <h1 style={{ margin: 0, fontSize: "1.75rem", fontWeight: 500 }}>We hit a snag</h1>
@@ -50,9 +50,9 @@ export default function GlobalError({
           style={{
             minHeight: "2.75rem",
             padding: "0 1.5rem",
-            border: "1px solid #1a1a1a",
-            background: "transparent",
-            color: "inherit",
+            border: "1px solid #6e1025",
+            background: "#6e1025",
+            color: "#ffffff",
             fontSize: "0.8rem",
             letterSpacing: "0.14em",
             textTransform: "uppercase",

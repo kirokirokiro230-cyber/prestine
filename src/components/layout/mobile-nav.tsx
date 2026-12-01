@@ -45,7 +45,14 @@ export function MobileNav({
   const { resolved, toggle } = useTheme();
 
   return (
-    <Drawer open={open} onClose={onClose} side="left" title="Menu" widthClass="w-full max-w-sm">
+    <Drawer
+      open={open}
+      onClose={onClose}
+      side="left"
+      title="Menu"
+      widthClass="w-full max-w-sm"
+      panelClassName="theme-black"
+    >
       <nav aria-label="Mobile" className="flex flex-col">
         {nav.map((item) => {
           const isExpanded = expanded === item.label;
@@ -59,10 +66,15 @@ export function MobileNav({
                 onClick={onClose}
                 className={cn(
                   "flex min-h-12 items-center border-b border-line px-5 text-sm font-medium tracking-wide transition-colors active:bg-surface-sunken",
-                  item.label === "Sale" && "text-danger-500 dark:text-clay-300",
                 )}
               >
-                {item.label}
+                {item.label === "Sale" ? (
+                  <span className="rounded-full bg-wine px-3.5 py-1 font-semibold text-white">
+                    {item.label}
+                  </span>
+                ) : (
+                  item.label
+                )}
               </Link>
             );
           }

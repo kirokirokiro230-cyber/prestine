@@ -90,8 +90,10 @@ export function Header({
   return (
     <header
       className={cn(
-        "sticky top-0 z-80 border-b border-line/70 bg-surface/88 text-content shadow-sm backdrop-blur-xl supports-[backdrop-filter]:bg-surface/78 transition-[background-color,box-shadow] duration-300",
-        scrolled && "bg-surface/95 shadow-md",
+        // `theme-black` re-points the semantic tokens, so every `text-content` /
+        // `bg-surface` below (and in the mega menu) resolves to white-on-black.
+        "theme-black sticky top-0 z-80 border-b border-line bg-surface text-content shadow-sm transition-shadow duration-300",
+        scrolled && "shadow-md",
       )}
       onMouseLeave={scheduleClose}
     >
@@ -134,7 +136,8 @@ export function Header({
                       className={cn(
                         "link-underline block py-2 text-2xs font-medium uppercase tracking-[0.14em] transition-colors",
                         item.label === "Sale"
-                          ? "text-content underline underline-offset-2"
+                          ? // A filled wine pill: wine can't be text on black, but white on wine reads clearly.
+                            "rounded-full bg-wine px-3.5 font-semibold text-white after:hidden hover:bg-wine-deep"
                           : "text-content/80 hover:text-content",
                       )}
                     >
@@ -187,7 +190,7 @@ export function Header({
               <span
                 data-numeric
                 aria-hidden
-                className="absolute right-1 top-1 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 text-on-accent shadow-sm"
+                className="absolute right-1 top-1 grid min-w-4 place-items-center rounded-full bg-wine px-1 text-[10px] font-semibold leading-4 text-white ring-1 ring-white"
               >
                 {savedCount}
               </span>
@@ -207,7 +210,7 @@ export function Header({
               <span
                 data-numeric
                 aria-hidden
-                className="absolute right-0.5 top-1 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 text-on-accent shadow-sm"
+                className="absolute right-0.5 top-1 grid min-w-4 place-items-center rounded-full bg-wine px-1 text-[10px] font-semibold leading-4 text-white ring-1 ring-white"
               >
                 {cartCount}
               </span>

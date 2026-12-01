@@ -29,7 +29,7 @@ const ICONS = {
 
 const TONE_CLASSES: Record<ToastTone, string> = {
   success: "text-success-700 dark:text-success-500",
-  error: "text-danger-700 dark:text-danger-500",
+  error: "text-danger-700 dark:text-danger-100",
   info: "text-content-muted",
 };
 

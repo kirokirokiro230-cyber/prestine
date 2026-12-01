@@ -313,7 +313,7 @@ export function SettingsForm({ settings }: { settings: StoreSettings }) {
 
           <Panel
             title="Service promises"
-            description="Shown in the footer and on every product page. Change them once and they change everywhere."
+            description="Shown on every product page. Change them once and they change everywhere."
           >
             <div className="flex flex-col gap-5">
               <TextArea

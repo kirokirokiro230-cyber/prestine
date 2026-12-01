@@ -141,14 +141,6 @@ export function buildFooterNav(collections: Collection[]): NavColumn[] {
       ],
     },
     {
-      heading: "The house",
-      links: [
-        { label: "About us", href: "/about" },
-        { label: "Our story", href: "/about#story" },
-        { label: "Stores", href: "/about#stores" },
-      ],
-    },
-    {
       // The same list the sitemap uses, in the same order.
       heading: "Policies",
       links: POLICY_ORDER.map((key) => ({

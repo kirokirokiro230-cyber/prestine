@@ -196,7 +196,7 @@ export default function AboutPage() {
       </section>
 
       {/* More than clothing */}
-      <section className="relative overflow-hidden bg-inverse text-on-inverse">
+      <section className="theme-black relative overflow-hidden bg-inverse text-on-inverse">
         <div
           aria-hidden
           className="absolute -right-40 -top-40 size-[34rem] rounded-full border border-on-inverse/10"

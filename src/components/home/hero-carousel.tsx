@@ -253,7 +253,7 @@ function Slide({
   priority: boolean;
   reducedMotion: boolean;
 }) {
-  const accent = banner.accentHex ?? "#3A3A38";
+  const accent = banner.accentHex ?? "#000000";
   const light = banner.textTone === "light";
   const centered = banner.align === "center";
 

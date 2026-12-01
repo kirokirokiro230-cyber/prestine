@@ -150,7 +150,7 @@ export function AdminShell({
                       {entry.badge ? (
                         <span
                           data-numeric
-                          className="min-w-5 rounded-full bg-accent px-1.5 py-0.5 text-center text-[10px] font-bold leading-4 text-on-accent"
+                          className="min-w-5 rounded-full bg-wine px-1.5 py-0.5 text-center text-[10px] font-bold leading-4 text-white ring-1 ring-white"
                         >
                           {entry.badge}
                         </span>
@@ -190,7 +190,7 @@ export function AdminShell({
         <form action={signOut}>
           <button
             type="submit"
-            className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs font-medium text-content-muted transition-colors hover:bg-surface-sunken hover:text-danger-500"
+            className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs font-medium text-content-muted transition-colors hover:bg-surface-sunken hover:text-content"
           >
             <SignOut size={14} aria-hidden />
             Sign out
@@ -209,10 +209,11 @@ export function AdminShell({
         Skip to admin content
       </a>
 
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface lg:flex">
+      {/* Black sidebar, like the storefront menu. `theme-black` re-points the tokens. */}
+      <aside className="theme-black sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface lg:flex">
         <div className="flex h-17 items-center border-b border-line px-5">
           <Link href="/admin" className="group flex items-center gap-3">
-            <span className="grid size-9 place-items-center rounded-xl bg-accent text-sm font-bold text-on-accent shadow-sm">
+            <span className="grid size-9 place-items-center rounded-xl bg-wine text-sm font-bold text-white ring-1 ring-white/40">
               P
             </span>
             <span>
@@ -234,7 +235,7 @@ export function AdminShell({
         title="PRESTINE admin"
         description="Commerce workspace"
         widthClass="w-[19rem] max-w-[88vw]"
-        panelClassName="admin-theme"
+        panelClassName="theme-black"
         footer={footer}
       >
         {nav}

@@ -25,7 +25,22 @@
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1.35;
 
-  /* Ink — neutral near-blacks and greys, no warm cast */
+  /*
+   * THE THREE BRAND COLOURS
+   *
+   *   white  #ffffff  the page, cards and forms
+   *   black  #000000  text, and the menu / announcement bar / footer
+   *   wine   #6e1025  action and emphasis: buttons, labels, sale, focus
+   *
+   * Everything below is one of these three, or a tint of one (a grey is black at
+   * a low opacity, a wash is wine at a low opacity). Wine on black is only 1.8:1,
+   * so on black surfaces wine is used as a filled shape with white text in it,
+   * never as text or a thin line. See `.theme-black` in the semantic layer.
+   */
+  --color-wine: #6e1025;
+  --color-wine-deep: #590d1e;
+
+  /* Ink — neutral greys between black and white, no warm cast */
   --color-ink-100: #e7e7e7;
   --color-ink-200: #cccccc;
   --color-ink-300: #a3a3a3;
@@ -37,26 +52,33 @@
   --color-ink-900: #141414;
   --color-ink-950: #0a0a0a;
 
-  /* Bone — the neutral off-whites the shop is built on */
-  --color-bone-50: #fcfcfc;
-  --color-bone-100: #f9f9f9;
-  --color-bone-200: #f0f0f0;
-  --color-bone-300: #e4e4e4;
+  /* Bone — pure white and its neutral greys. The shop's canvas is white. */
+  --color-bone-50: #ffffff;
+  --color-bone-100: #ffffff;
+  --color-bone-200: #f5f5f5;
+  --color-bone-300: #e5e5e5;
   --color-bone-400: #d4d4d4;
 
-  /* Clay — retained as a legacy token name, now a monochrome warm-stone scale. */
-  --color-clay-50: #f5f2eb;
-  --color-clay-100: #e9e4da;
-  --color-clay-200: #d3cbc0;
-  --color-clay-300: #aaa39a;
-  --color-clay-500: #625e58;
-  --color-clay-600: #242321;
-  --color-clay-700: #171615;
-  --color-clay-900: #0b0b0a;
+  /*
+   * Clay — a legacy token name, now the wine scale. Components that already reach
+   * for `clay-*` pick up the brand colour without being edited.
+   *   50–200  tints of wine, for soft backgrounds
+   *   300     the light wine used as text on dark surfaces (7.6:1 on near-black)
+   *   500–600 the brand wine
+   *   700–900 deeper wine, for hover and dark fills
+   */
+  --color-clay-50: #f5eef0;
+  --color-clay-100: #ecdde1;
+  --color-clay-200: #dbb5c0;
+  --color-clay-300: #d88a9d;
+  --color-clay-500: var(--color-wine);
+  --color-clay-600: var(--color-wine);
+  --color-clay-700: var(--color-wine-deep);
+  --color-clay-900: #2e0711;
 
   /*
    * Moss is retained as a compatibility alias for the sustainability badge.
-   * It now shares the same warm-stone scale, keeping the UI strictly monochrome.
+   * It shares the wine scale above.
    */
   --color-moss-100: var(--color-clay-100);
   --color-moss-500: var(--color-clay-500);
@@ -70,9 +92,9 @@
    * "colour is never the only carrier of meaning"), so collapsing these to
    * black/white/cream loses no information a sighted user relied on.
    *
-   *   success → dark ink (the theme's single high-contrast accent)
-   *   warning / danger → grey, differentiated by weight (warning lighter,
-   *     danger darker) since there is no second or third hue left to spend.
+   *   success → black / grey
+   *   warning → grey
+   *   danger  → wine (errors, sale badges, destructive button)
    *
    * The `-500` step in each scale is used unpaired (no `dark:` override) in
    * several places already in the codebase, so it has to read clearly on
@@ -80,15 +102,20 @@
    * reached for their own theme. That is why `-500` here is a true middle
    * grey rather than following ink's own light-mode-biased steps.
    */
-  --color-success-100: var(--color-clay-100);
-  --color-success-500: var(--color-clay-500);
-  --color-success-700: var(--color-clay-700);
+  --color-success-100: var(--color-ink-100);
+  --color-success-500: #767676;
+  --color-success-700: var(--color-ink-900);
   --color-warning-100: var(--color-ink-100);
   --color-warning-500: #707070;
   --color-warning-700: var(--color-ink-800);
-  --color-danger-100: var(--color-ink-200);
-  --color-danger-500: #707070;
-  --color-danger-700: var(--color-ink-950);
+  /*
+   * Danger is wine: errors, sale badges and the destructive button all share the
+   * brand colour. `-100` is a light wine tint so it also reads as text on dark
+   * surfaces (the `dark:text-danger-100` pairings).
+   */
+  --color-danger-100: #f1c9d2;
+  --color-danger-500: var(--color-wine);
+  --color-danger-700: var(--color-wine-deep);
 
   /* Elevation — neutral grey, no warm cast */
   --shadow-xs: 0 1px 2px rgb(15 15 15 / 0.04);
@@ -371,28 +398,28 @@
 :root {
   color-scheme: light;
 
-  --sem-canvas: var(--color-bone-100);
+  --sem-canvas: #ffffff;
   --sem-surface: #ffffff;
   --sem-surface-raised: #ffffff;
   --sem-surface-sunken: var(--color-bone-200);
 
-  --sem-inverse: var(--color-ink-950);
-  --sem-on-inverse: var(--color-bone-100);
+  --sem-inverse: #000000;
+  --sem-on-inverse: #ffffff;
 
-  --sem-content: var(--color-ink-900);
+  --sem-content: #000000;
   --sem-content-muted: var(--color-ink-500);
-  --sem-content-subtle: var(--color-ink-400);
+  --sem-content-subtle: #767676;
 
   --sem-line: #e2e2e2;
   --sem-line-strong: var(--color-ink-200);
 
-  --sem-accent: var(--color-clay-600);
-  --sem-accent-hover: var(--color-clay-700);
+  --sem-accent: var(--color-wine);
+  --sem-accent-hover: var(--color-wine-deep);
   --sem-on-accent: #ffffff;
   --sem-accent-soft: var(--color-clay-50);
 
-  --sem-focus: var(--color-clay-600);
-  --sem-overlay: rgb(10 10 10 / 0.55);
+  --sem-focus: var(--color-wine);
+  --sem-overlay: rgb(0 0 0 / 0.55);
 }
 
 .dark {
@@ -413,13 +440,56 @@
   --sem-line: #2a2a2a;
   --sem-line-strong: #3f3f3f;
 
+  /*
+   * Wine itself is too dark to read on near-black, so dark mode uses the light
+   * wine tint for anything that is text or a fill. White-on-wine stays in use for
+   * the cart count and the Sale pill, which set their own colours.
+   */
   --sem-accent: var(--color-clay-300);
   --sem-accent-hover: var(--color-clay-200);
-  --sem-on-accent: var(--color-ink-950);
-  --sem-accent-soft: #272522;
+  --sem-on-accent: #000000;
+  --sem-accent-soft: #2a1218;
 
   --sem-focus: var(--color-clay-300);
-  --sem-overlay: rgb(4 4 4 / 0.7);
+  --sem-overlay: rgb(0 0 0 / 0.7);
+}
+
+/**
+ * Black surfaces: the menu, the announcement bar, the footer and the mobile menu.
+ *
+ * These stay black in BOTH themes, so the white page always sits inside a black
+ * frame. Instead of restyling every child, the scope re-points the semantic
+ * tokens: inside it, `text-content` is white, `bg-surface` is black, and
+ * `hover:text-accent` goes white rather than wine (wine is 1.8:1 on black).
+ *
+ * Wine is still used inside these surfaces, but only as a filled shape with
+ * white text, e.g. the Sale pill and the cart count. Those set `bg-wine`
+ * explicitly.
+ */
+.theme-black {
+  color-scheme: dark;
+
+  --sem-canvas: #000000;
+  --sem-surface: #000000;
+  --sem-surface-raised: #0d0d0d;
+  --sem-surface-sunken: #141414;
+
+  --sem-inverse: #000000;
+  --sem-on-inverse: #ffffff;
+
+  --sem-content: #ffffff;
+  --sem-content-muted: #b8b8b8;
+  --sem-content-subtle: #8f8f8f;
+
+  --sem-line: rgb(255 255 255 / 0.15);
+  --sem-line-strong: rgb(255 255 255 / 0.35);
+
+  --sem-accent: #ffffff;
+  --sem-accent-hover: #e6e6e6;
+  --sem-on-accent: #000000;
+  --sem-accent-soft: rgb(255 255 255 / 0.12);
+
+  --sem-focus: #ffffff;
 }
 
 /**
@@ -485,32 +555,21 @@
   }
 
   body {
+    /* Flat canvas: pure white in light mode. No tint behind the page. */
     background-color: var(--sem-canvas);
-    /*
-     * A faint neutral wash down the page, so the space between the dark
-     * header and footer is not flat white/black. Fixed rather than
-     * scrolling, so it reads as one continuous tint behind the page rather than
-     * a band that repeats or visibly moves as you scroll a long page. Kept very
-     * light (`clay-50`/`clay-900` at low opacity) because every card, panel and
-     * modal on the page sits on its own explicit `bg-surface`/`bg-canvas` —
-     * this only needs to tint the margins around them, not compete with body
-     * text contrast.
-     */
-    background-image: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--color-clay-500) 16%, transparent) 0%,
-      color-mix(in srgb, var(--color-clay-500) 4%, transparent) 30%,
-      color-mix(in srgb, var(--color-clay-500) 4%, transparent) 70%,
-      color-mix(in srgb, var(--color-clay-500) 16%, transparent) 100%
-    );
-    background-attachment: fixed;
     color: var(--sem-content);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     font-synthesis-weight: none;
     text-rendering: optimizeLegibility;
-    overflow-x: hidden;
+    /*
+     * `clip`, not `hidden`. `overflow-x: hidden` on the body makes it a scroll container
+     * (the other axis computes to `auto`), and a `position: sticky` header then sticks
+     * to the body, which never scrolls, so the menu scrolls away with the page. `clip`
+     * trims sideways overflow the same way without creating a scroll container.
+     */
+    overflow-x: clip;
     width: 100%;
   }
 
@@ -1053,83 +1112,11 @@
 }
 
 /* ============================================================
-   2026 STOREFRONT REFINEMENT — QUIET LUXURY
-   A warmer, editorial layer shared by every customer-facing route.
+   STOREFRONT TYPOGRAPHY, FOCUS, EYEBROW
+   Colours are NOT defined here. There is one palette (white, black and
+   wine #6e1025) and it lives in the token layers at the top of this file.
    ============================================================ */
-:root {
-  --color-ink-950: #0b0b0b;
-  --color-ink-900: #171717;
-  --color-ink-800: #262626;
-  --color-ink-700: #3d3d3d;
-  --color-ink-600: #555555;
-  --color-ink-500: #6f6f6f;
-  --color-ink-400: #909090;
-  --color-ink-300: #b1b1b1;
-  --color-ink-200: #d2d2d2;
-  --color-ink-100: #e9e9e9;
-
-  --color-bone-50: #fffdf8;
-  --color-bone-100: #faf7f0;
-  --color-bone-200: #f1ece2;
-  --color-bone-300: #e5ded1;
-  --color-bone-400: #d4cabb;
-
-  --color-clay-50: #f5f2eb;
-  --color-clay-100: #e9e4da;
-  --color-clay-200: #d3cbc0;
-  --color-clay-300: #aaa39a;
-  --color-clay-500: #625e58;
-  --color-clay-600: #242321;
-  --color-clay-700: #171615;
-  --color-clay-900: #0b0b0a;
-
-  --sem-canvas: #f8f5ee;
-  --sem-surface: #fffdf9;
-  --sem-surface-raised: #ffffff;
-  --sem-surface-sunken: #eee9df;
-  --sem-content: #171717;
-  --sem-content-muted: #68645f;
-  --sem-content-subtle: #8d8983;
-  --sem-line: #e2ddd3;
-  --sem-line-strong: #cfc7ba;
-  --sem-inverse: #111111;
-  --sem-on-inverse: #fbf8f1;
-  --sem-accent: #242321;
-  --sem-accent-hover: #0b0b0b;
-  --sem-accent-soft: #eee9df;
-
-  --shadow-xs: 0 1px 2px rgb(20 18 16 / 0.04);
-  --shadow-sm: 0 2px 8px rgb(20 18 16 / 0.06);
-  --shadow-md: 0 14px 35px -18px rgb(20 18 16 / 0.3), 0 3px 12px rgb(20 18 16 / 0.06);
-  --shadow-lg: 0 28px 65px -28px rgb(20 18 16 / 0.38), 0 8px 24px rgb(20 18 16 / 0.07);
-  --shadow-xl: 0 42px 90px -36px rgb(20 18 16 / 0.45);
-}
-
-.dark {
-  --sem-canvas: #0d0d0d;
-  --sem-surface: #151515;
-  --sem-surface-raised: #1c1c1c;
-  --sem-surface-sunken: #0a0a0a;
-  --sem-content: #f2eee7;
-  --sem-content-muted: #b4afa8;
-  --sem-content-subtle: #85817b;
-  --sem-line: #2c2a27;
-  --sem-line-strong: #44413d;
-  --sem-inverse: #f2eee5;
-  --sem-on-inverse: #111111;
-  --sem-accent: #f0ebe2;
-  --sem-accent-hover: #ffffff;
-  --sem-accent-soft: #282521;
-}
-
 @layer base {
-  body {
-    background-image:
-      radial-gradient(circle at 12% 8%, color-mix(in srgb, var(--sem-accent) 7%, transparent) 0, transparent 28rem),
-      radial-gradient(circle at 88% 30%, color-mix(in srgb, var(--color-bone-400) 18%, transparent) 0, transparent 34rem);
-    background-attachment: fixed;
-  }
-
   .storefront-main :where(h1, h2, h3, h4) {
     font-family: var(--font-display);
     font-weight: 500;
@@ -1176,37 +1163,17 @@
   }
 }
 
+
 /* ============================================================
    ADMIN WORKSPACE
-   A compact operational theme, scoped so the storefront keeps
-   its warmer editorial treatment.
+   Same three colours as the storefront. Only the layout differs:
+   a light-grey canvas so white cards separate from the page, and a
+   black sidebar (the `theme-black` class on the sidebar itself).
+   Wine buttons, wine focus and wine danger all come from the root tokens.
    ============================================================ */
 .admin-theme {
-  --sem-canvas: #f4f2ed;
-  --sem-surface: #ffffff;
-  --sem-surface-raised: #ffffff;
-  --sem-surface-sunken: #ece8df;
-  --sem-content: #171717;
-  --sem-content-muted: #68645f;
-  --sem-content-subtle: #8d8983;
-  --sem-line: #dfdad1;
-  --sem-line-strong: #c9c1b6;
-  --sem-inverse: #151515;
-  --sem-on-inverse: #faf7f0;
-  --sem-accent: #242321;
-  --sem-accent-hover: #090909;
-  --sem-accent-soft: #ece8df;
-  --sem-focus: #242321;
-  --sem-overlay: rgb(10 10 10 / 0.58);
-  --color-success-100: #eeeae2;
-  --color-success-500: #5f5b55;
-  --color-success-700: #2d2b29;
-  --color-warning-100: #e5e1da;
-  --color-warning-500: #77736d;
-  --color-warning-700: #3d3b38;
-  --color-danger-100: #d8d4ce;
-  --color-danger-500: #55514c;
-  --color-danger-700: #171717;
+  --sem-canvas: var(--color-bone-200);
+  --sem-surface-sunken: #eeeeee;
 
   min-height: 100%;
   background: var(--sem-canvas);
@@ -1215,21 +1182,8 @@
 }
 
 .dark .admin-theme {
-  --sem-canvas: #0c0c0c;
-  --sem-surface: #151515;
-  --sem-surface-raised: #1c1c1c;
+  --sem-canvas: #050505;
   --sem-surface-sunken: #0f0f0f;
-  --sem-content: #f1eee8;
-  --sem-content-muted: #b4afa8;
-  --sem-content-subtle: #827e78;
-  --sem-line: #2d2b28;
-  --sem-line-strong: #45413c;
-  --sem-inverse: #f1ece3;
-  --sem-on-inverse: #111111;
-  --sem-accent: #f1ece3;
-  --sem-accent-hover: #ffffff;
-  --sem-accent-soft: #2a2723;
-  --sem-focus: #f1ece3;
 }
 
 @layer base {
@@ -1289,6 +1243,6 @@
     border: 1px solid var(--sem-line);
     border-radius: 1rem;
     background: var(--sem-surface);
-    box-shadow: 0 1px 2px rgb(20 18 16 / 0.04), 0 8px 30px -24px rgb(20 18 16 / 0.3);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 30px -24px rgb(0 0 0 / 0.3);
   }
 }
